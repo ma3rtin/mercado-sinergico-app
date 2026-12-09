@@ -254,6 +254,14 @@ export class AdministrarPublicacionesComponent implements OnInit {
           finalize(() => this.isProcesando.set(false))
         ).subscribe({
           next: (res) => {
+            if (res.notificados === 0) {
+              this.toast.info(
+                res.mensaje || 'No hay compradores activos para notificar.',
+                'Sin destinatarios'
+              );
+              return;
+            }
+            this._actualizarPaqueteEnLista({ ...paquete, ultimaNotificacion: new Date() });
             this.toast.success(
               `Notificación enviada a ${res.notificados} comprador/es.`,
               '¡Aviso enviado!'
