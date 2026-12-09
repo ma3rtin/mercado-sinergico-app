@@ -341,7 +341,22 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
       this.paqueteService.notificarCompradores(p.id_paquete_publicado!).pipe(
         finalize(() => this.isProcesando.set(false))
       ).subscribe({
-        next: (res) => this.toast.success(`Notificación enviada a ${res.notificados} comprador/es.`, '¡Aviso enviado!'),
+        next: (res) => {
+          if (res.notificados === 0) {
+            this.toast.info(
+              res.mensaje || 'No hay compradores activos para notificar.',
+              'Sin destinatarios'
+            );
+            return;
+          }
+          this.paquete.update(actual =>
+            actual ? { ...actual, ultimaNotificacion: new Date() } : actual
+          );
+          this.toast.success(
+            `Notificación enviada a ${res.notificados} comprador/es.`,
+            '¡Aviso enviado!'
+          );
+        },
         error: (err) => this.toast.error(err?.error?.message ?? 'Error al enviar la notificación.', 'Error')
       });
     });
