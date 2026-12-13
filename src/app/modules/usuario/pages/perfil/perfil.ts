@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { UsuarioService } from '@app/services/usuario/usuario.service';
 import { Usuario } from '@app/models/UsuarioInterfaces/Usuario';
 import { LocalidadService, Localidad } from '@app/services/localidad/localidad.service';
@@ -24,6 +25,8 @@ export class Perfil implements OnInit {
   private localidadService = inject(LocalidadService);
   private fb = inject(FormBuilder);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
 
   // 🧠 Signals
   localidades = signal<Localidad[]>([]);
@@ -183,6 +186,16 @@ export class Perfil implements OnInit {
         this.tieneCambios.set(false);
         this.loadingImagen.set(false);
         this.selectedFile = null;
+
+        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+        if (
+          returnUrl &&
+          returnUrl.startsWith('/') &&
+          !returnUrl.startsWith('//') &&
+          this.usuarioService.perfilCompleto()
+        ) {
+          this.router.navigateByUrl(returnUrl);
+        }
       },
       error: (err) => {
         console.error('Error al actualizar perfil:', err);

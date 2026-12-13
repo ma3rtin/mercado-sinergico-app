@@ -34,7 +34,10 @@ import { ToastService } from '@app/services/toast/toast.service';
 import { TipoBadgeComponent } from '@app/tipo-badge/tipo-badge';
 import { UsuarioService } from '@app/services/usuario/usuario.service';
 import { decodeId, getProductSlugUrl, getPaqueteSlugUrl } from '@app/shared/utils/obfuscator';
-import Swal from 'sweetalert2';
+import {
+  esErrorPerfilIncompleto,
+  mostrarAvisoPerfilIncompleto,
+} from '@app/shared/utils/perfil-incompleto-alert';
 
 @Component({
   selector: 'app-detalle-producto-sumarse',
@@ -419,41 +422,14 @@ export class DetalleProductoSumarse implements OnInit {
       cantidad: this.quantity()
     };
 
-    console.log('🧪 Body enviado:', body);
+    // ⚡ Si ya tenemos el perfil precargado y está incompleto, mostramos el aviso al instante (0 ms).
+    // Si aún no cargó o cambió en otra pestaña, el backend igualmente valida y devuelve 422 PERFIL_INCOMPLETO.
+    if (this.usuarioService.perfilUsuario() && !this.usuarioService.perfilCompleto()) {
+      mostrarAvisoPerfilIncompleto(this.router, this.usuarioService.camposFaltantesPerfil());
+      return;
+    }
 
-    // 🌟 Verificar que el perfil esté completo antes de permitir sumarse a un paquete/pedido
-    this.usuarioService.getPerfil().subscribe({
-      next: () => {
-        if (!this.usuarioService.perfilCompleto()) {
-          Swal.fire({
-            title: '¡Faltan datos obligatorios!',
-            html: '<p class="text-gray-600 mb-4">Para poder sumarte a un paquete y realizar pedidos, primero debes completar los campos obligatorios en tu perfil (teléfono, fecha de nacimiento y dirección de entrega).</p>',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Completar perfil',
-            cancelButtonText: 'Cancelar',
-            confirmButtonColor: 'var(--brand-secondary)', // Azul
-            cancelButtonColor: 'var(--error)', // Rojo
-            customClass: {
-              confirmButton: 'px-5 py-2.5 rounded-xl text-white font-bold transition-all shadow-md',
-              cancelButton: 'px-5 py-2.5 rounded-xl text-white font-bold transition-all shadow-md'
-            }
-          }).then((result) => {
-            if (result.isConfirmed) {
-              this.router.navigate(['/perfil']);
-            }
-          });
-          return;
-        }
-
-        // Si el perfil está completo, procedemos a realizar la acción
-        this.procederSumarAlPaquete(paquete.id_paquete_publicado!, body);
-      },
-      error: (err) => {
-        console.error('❌ Error al validar perfil antes de comprar:', err);
-        this.toast.error('No se pudo verificar tu información de perfil. Intentá nuevamente.');
-      }
-    });
+    this.procederSumarAlPaquete(paquete.id_paquete_publicado!, body);
   }
 
   private procederSumarAlPaquete(paqueteId: number, body: any): void {
@@ -466,6 +442,11 @@ export class DetalleProductoSumarse implements OnInit {
           this.router.navigate(['/mis-pedidos']);
         },
         error: (err) => {
+          if (esErrorPerfilIncompleto(err)) {
+            this.usuarioService.getPerfil().subscribe({ error: () => {} });
+            mostrarAvisoPerfilIncompleto(this.router);
+            return;
+          }
           console.error('❌ Error al sumarse:', err);
           this.toast.error(err.error?.message || 'No se pudo crear el pedido');
         }
