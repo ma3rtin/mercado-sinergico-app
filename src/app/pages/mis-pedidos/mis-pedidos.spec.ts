@@ -1,10 +1,14 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { Router } from '@angular/router';
+import { of, throwError } from 'rxjs';
 import { provideIcons } from '@ng-icons/core';
+import Swal from 'sweetalert2';
 import { MisPedidosComponent } from './mis-pedidos';
 import { PedidoService } from '@app/services/pedido/pedido.service';
 import { ToastService } from '@app/services/toast/toast.service';
+import { UsuarioService } from '@app/services/usuario/usuario.service';
 import { TipoPaquete } from '@app/models/Enums';
+import { CODIGO_PERFIL_INCOMPLETO } from '@app/shared/utils/perfil-incompleto-alert';
 
 describe('MisPedidosComponent', () => {
   let component: MisPedidosComponent;
@@ -12,6 +16,17 @@ describe('MisPedidosComponent', () => {
     getPedidos: ReturnType<typeof vi.fn>;
     confirmarReserva: ReturnType<typeof vi.fn>;
     iniciarCheckout: ReturnType<typeof vi.fn>;
+  };
+  let toast: {
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+  };
+  let router: { navigate: ReturnType<typeof vi.fn> };
+  let usuarioService: {
+    perfilUsuario: ReturnType<typeof vi.fn>;
+    perfilCompleto: ReturnType<typeof vi.fn>;
+    camposFaltantesPerfil: ReturnType<typeof vi.fn>;
+    getPerfil: ReturnType<typeof vi.fn>;
   };
 
   const pedido = (tipo: TipoPaquete) => ({
@@ -26,16 +41,30 @@ describe('MisPedidosComponent', () => {
       confirmarReserva: vi.fn().mockReturnValue(of({})),
       iniciarCheckout: vi.fn().mockReturnValue(of({}))
     };
+    toast = { success: vi.fn(), error: vi.fn() };
+    router = { navigate: vi.fn() };
+    usuarioService = {
+      perfilUsuario: vi.fn().mockReturnValue({ id: 1 }),
+      perfilCompleto: vi.fn().mockReturnValue(true),
+      camposFaltantesPerfil: vi.fn().mockReturnValue([]),
+      getPerfil: vi.fn().mockReturnValue(of({ id: 1 }))
+    };
 
     TestBed.configureTestingModule({
       imports: [MisPedidosComponent],
       providers: [
         { provide: PedidoService, useValue: pedidoService },
-        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: UsuarioService, useValue: usuarioService },
+        { provide: ToastService, useValue: toast },
+        { provide: Router, useValue: router },
         provideIcons({})
       ]
     });
     component = TestBed.createComponent(MisPedidosComponent).componentInstance;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('finalizarCompra', () => {
@@ -51,6 +80,58 @@ describe('MisPedidosComponent', () => {
 
       expect(pedidoService.iniciarCheckout).toHaveBeenCalledWith(5);
       expect(pedidoService.confirmarReserva).not.toHaveBeenCalled();
+    });
+
+    it('traduce PERFIL_INCOMPLETO al aviso de completar perfil al confirmar reserva', () => {
+      const fireSpy = vi
+        .spyOn(Swal, 'fire')
+        .mockResolvedValue({ isConfirmed: false } as any);
+      pedidoService.confirmarReserva.mockReturnValue(
+        throwError(() => ({ status: 422, error: { code: CODIGO_PERFIL_INCOMPLETO } }))
+      );
+
+      component.finalizarCompra(pedido(TipoPaquete.ENERGICO));
+
+      expect(fireSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '¡Faltan datos obligatorios!' })
+      );
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('muestra el aviso al instante indicando los campos faltantes sin llamar al backend si el perfil precargado está incompleto', () => {
+      const fireSpy = vi
+        .spyOn(Swal, 'fire')
+        .mockResolvedValue({ isConfirmed: false } as any);
+      usuarioService.perfilCompleto.mockReturnValue(false);
+      usuarioService.camposFaltantesPerfil.mockReturnValue(['teléfono']);
+
+      component.finalizarCompra(pedido(TipoPaquete.SINERGICO));
+
+      expect(fireSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '¡Faltan datos obligatorios!',
+          html: expect.stringContaining('teléfono'),
+        })
+      );
+      expect(pedidoService.iniciarCheckout).not.toHaveBeenCalled();
+      expect(pedidoService.confirmarReserva).not.toHaveBeenCalled();
+    });
+
+    it('traduce PERFIL_INCOMPLETO al aviso de completar perfil y resincroniza el perfil al iniciar checkout', () => {
+      const fireSpy = vi
+        .spyOn(Swal, 'fire')
+        .mockResolvedValue({ isConfirmed: false } as any);
+      pedidoService.iniciarCheckout.mockReturnValue(
+        throwError(() => ({ status: 422, error: { code: CODIGO_PERFIL_INCOMPLETO } }))
+      );
+
+      component.finalizarCompra(pedido(TipoPaquete.SINERGICO));
+
+      expect(fireSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '¡Faltan datos obligatorios!' })
+      );
+      expect(usuarioService.getPerfil).toHaveBeenCalledTimes(1);
+      expect(toast.error).not.toHaveBeenCalled();
     });
   });
 });

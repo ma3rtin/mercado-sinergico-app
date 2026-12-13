@@ -12,18 +12,31 @@ export class UsuarioService extends ApiService {
   // 🧠 Signals reactivos de perfil
   perfilUsuario = signal<Usuario | null>(null);
 
+  camposFaltantesPerfil = computed<string[]>(() => {
+    const usuario = this.perfilUsuario();
+    if (!usuario) return [];
+
+    const faltantes: string[] = [];
+    const tieneTelefono = !!usuario.telefono && usuario.telefono.trim().length >= 8;
+    const tieneFechaNac = !!usuario.fecha_nac;
+    const tieneDireccion =
+      !!usuario.direccion &&
+      (!!usuario.direccion.localidadId || !!usuario.direccion.localidad?.id_localidad) &&
+      !!usuario.direccion.calle &&
+      usuario.direccion.calle.trim().length > 0 &&
+      Number(usuario.direccion.numero) > 0;
+
+    if (!tieneTelefono) faltantes.push('teléfono');
+    if (!tieneFechaNac) faltantes.push('fecha de nacimiento');
+    if (!tieneDireccion) faltantes.push('dirección de entrega');
+
+    return faltantes;
+  });
+
   perfilCompleto = computed(() => {
     const usuario = this.perfilUsuario();
     if (!usuario) return false;
-
-    const tieneTelefono = !!usuario.telefono && usuario.telefono.trim().length >= 8;
-    const tieneFechaNac = !!usuario.fecha_nac;
-    const tieneDireccion = !!usuario.direccion && 
-                           (!!usuario.direccion.localidadId || !!usuario.direccion.localidad?.id_localidad) &&
-                           !!usuario.direccion.calle && usuario.direccion.calle.trim().length > 0 &&
-                           !!usuario.direccion.numero;
-
-    return tieneTelefono && tieneFechaNac && tieneDireccion;
+    return this.camposFaltantesPerfil().length === 0;
   });
 
   constructor(private authService: AuthService) {

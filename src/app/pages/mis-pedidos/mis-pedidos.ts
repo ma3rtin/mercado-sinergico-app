@@ -10,8 +10,13 @@ import {
 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import Swal from 'sweetalert2';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  esErrorPerfilIncompleto,
+  mostrarAvisoPerfilIncompleto,
+} from '@app/shared/utils/perfil-incompleto-alert';
 
 
 // Models
@@ -22,6 +27,7 @@ import { TipoPaquete } from '@app/models/Enums';
 // Services
 import { PedidoService } from '@app/services/pedido/pedido.service';
 import { ToastService } from '@app/services/toast/toast.service';
+import { UsuarioService } from '@app/services/usuario/usuario.service';
 
 // Shared components
 import { PaqueteUsuarioCardComponent } from '@app/shared/paquete-usuario-card/paquete-usuario-card';
@@ -65,7 +71,9 @@ export class MisPedidosComponent implements OnInit {
   // INYECCIONES
   // ------------------------------
   private readonly pedidoService = inject(PedidoService);
+  private readonly usuarioService = inject(UsuarioService);
   private toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   // ------------------------------
@@ -479,6 +487,11 @@ export class MisPedidosComponent implements OnInit {
       return;
     }
 
+    if (this.usuarioService.perfilUsuario() && !this.usuarioService.perfilCompleto()) {
+      mostrarAvisoPerfilIncompleto(this.router, this.usuarioService.camposFaltantesPerfil());
+      return;
+    }
+
     if (this.esEnergico(pedido)) {
       this.pedidoService.confirmarReserva(pedidoId)
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -488,6 +501,11 @@ export class MisPedidosComponent implements OnInit {
             this.cargarPedidos();
           },
           error: (err) => {
+            if (esErrorPerfilIncompleto(err)) {
+              this.usuarioService.getPerfil().subscribe({ error: () => {} });
+              mostrarAvisoPerfilIncompleto(this.router);
+              return;
+            }
             this.toast.error(this.extractErrorMsg(err, 'No se pudo confirmar la reserva. Intentá nuevamente.'));
           }
         });
@@ -511,6 +529,11 @@ export class MisPedidosComponent implements OnInit {
         },
         error: (err) => {
           sessionStorage.removeItem('pedido_en_pago');
+          if (esErrorPerfilIncompleto(err)) {
+            this.usuarioService.getPerfil().subscribe({ error: () => {} });
+            mostrarAvisoPerfilIncompleto(this.router);
+            return;
+          }
           this.toast.error(this.extractErrorMsg(err, 'No se pudo iniciar el pago. Intentá nuevamente.'));
           console.error('Error al crear preferencia:', err);
         }
