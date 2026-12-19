@@ -5,6 +5,10 @@ import { PaqueteBase } from '@app/models/PaquetesInterfaces/PaqueteBase';
 import { ApiService } from '../api.service';
 import { Producto } from '@app/models/ProductosInterfaces/Producto';
 
+export type PaqueteBaseUpdatePayload = Omit<PaqueteBase, 'productos'> & {
+  productos?: number[];
+};
+
 @Injectable({ providedIn: 'root' })
 export class PaqueteBaseService extends ApiService {
   createPaquete(data: FormData): Observable<PaqueteBase> {
@@ -17,7 +21,7 @@ export class PaqueteBaseService extends ApiService {
     );
   }
 
-  updatePaquete(paquete: PaqueteBase): Observable<PaqueteBase> {
+  updatePaquete(paquete: PaqueteBaseUpdatePayload): Observable<PaqueteBase> {
     return this.put<PaqueteBase>(
       `paquetes-base/${paquete.id_paquete_base}`,
       paquete
