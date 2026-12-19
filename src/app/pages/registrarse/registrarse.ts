@@ -1,5 +1,5 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
   FormGroup,
@@ -9,7 +9,6 @@ import {
   AbstractControl,
   ValidationErrors,
 } from '@angular/forms';
-import { PLATFORM_ID } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { UsuarioService } from '../../services/usuario/usuario.service';
 import { AuthService } from '../../services/auth/auth.service';
@@ -57,7 +56,6 @@ export class RegistrarseComponent implements OnInit {
   // 🧩 Inyecciones
   private fb = inject(FormBuilder);
   private toast = inject(ToastService);
-  private platformId = inject(PLATFORM_ID);
   private usuarioService = inject(UsuarioService);
   private authService = inject(AuthService);
   private router = inject(Router);
@@ -93,22 +91,9 @@ export class RegistrarseComponent implements OnInit {
           ],
         ],
         confirmPassword: ['', Validators.required],
-        recaptcha: [''],
       },
       { validators: this.passwordsMatch }
     );
-
-    // ⚙️ Cargar script reCAPTCHA solo en navegador
-    if (isPlatformBrowser(this.platformId)) {
-      const script = document.createElement('script');
-      script.src = 'https://www.google.com/recaptcha/api.js';
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-      (window as any).onRecaptchaSuccess = (token: string) => {
-        this.form.get('recaptcha')?.setValue(token);
-      };
-    }
   }
 
   // 🔍 Validador custom
