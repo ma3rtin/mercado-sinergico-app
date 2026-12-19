@@ -146,17 +146,6 @@
                         }
                     </div>
 
-                    <!-- ReCaptcha (full width) -->
-                    <div class="md:col-span-2 mt-2">
-                        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-                            <div class="g-recaptcha" data-sitekey="6LcJ6LQrAAAAAOrOc0ogD0_NiG3ULLHfeiun-Uf5"
-                                data-callback="onRecaptchaSuccess"></div>
-                            @if (submitted() && f['recaptcha'].errors?.['required']) {
-                            <p class="text-error text-sm font-body">Completá el reCAPTCHA</p>
-                            }
-                        </div>
-                    </div>
-
                 </div>
 
                 <!-- Nota Legal -->
