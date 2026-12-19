@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=20.19.0",
+    "node": ">=22.0.0 <23.0.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
@@ -17,7 +17,8 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:watch": "vitest watch",
-    "lint": "eslint src --ext .ts --fix"
+    "lint": "eslint src --ext .ts --fix",
+    "lint:check": "eslint src"
   },
   "prettier": {
     "overrides": [
