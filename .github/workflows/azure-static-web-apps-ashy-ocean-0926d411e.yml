@@ -34,6 +34,27 @@ jobs:
     - name: Build
       run: npm run build
 
+    - name: Verify staticwebapp.config.json in build output
+      run: |
+        test -f dist/frontend/browser/staticwebapp.config.json
+        node -e "
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const dir = 'dist/frontend/browser';
+          const cfgPath = path.join(dir, 'staticwebapp.config.json');
+          const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+          const rewrite = cfg?.navigationFallback?.rewrite;
+          if (!rewrite || typeof rewrite !== 'string') {
+            throw new Error('navigationFallback.rewrite faltante en staticwebapp.config.json');
+          }
+          const relTarget = rewrite.startsWith('/') ? rewrite.slice(1) : rewrite;
+          const target = path.join(dir, relTarget);
+          if (!fs.existsSync(target)) {
+            throw new Error('El destino de navigationFallback.rewrite no existe en el artefacto: ' + target);
+          }
+          console.log('OK:', cfgPath, '->', target);
+        "
+
     - name: Build And Deploy
       id: builddeploy
       uses: Azure/static-web-apps-deploy@v1
@@ -42,6 +63,7 @@ jobs:
         repo_token: ${{ secrets.GITHUB_TOKEN }}
         action: "upload"
         app_location: "/dist/frontend/browser"
+        config_file_location: "/dist/frontend/browser"
         api_location: ""
         output_location: ""
         skip_app_build: true

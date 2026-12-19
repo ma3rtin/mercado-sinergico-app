@@ -1,15 +1,26 @@
 {
   "navigationFallback": {
-    "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/*.css", "/*.js"]
-  },
-  "responseOverrides": {
-    "404": {
-      "rewrite": "/index.html",
-      "statusCode": 200
-    }
+    "rewrite": "/index.csr.html",
+    "exclude": [
+      "/assets/*",
+      "/media/*",
+      "/*.css",
+      "/*.js",
+      "/*.ico",
+      "/*.png",
+      "/*.jpg",
+      "/*.jpeg",
+      "/*.svg",
+      "/*.webp",
+      "/*.woff",
+      "/*.woff2",
+      "/*.json",
+      "/*.webmanifest",
+      "/*.map"
+    ]
   },
   "mimeTypes": {
-    ".json": "text/json"
+    ".json": "application/json",
+    ".webmanifest": "application/manifest+json"
   }
 }
