@@ -14,12 +14,13 @@ import { ToastService } from '@app/services/toast/toast.service';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
 import { InfoTooltipComponent } from '@app/shared/info-tooltip/info-tooltip';
+import { PaginationComponent } from '@app/shared/paginacion/paginacion';
 import Swal from 'sweetalert2';
 
 @Component({
   selector: 'app-administrar-publicacion-detalle',
   standalone: true,
-  imports: [CommonModule, ButtonComponent, IconComponent, FormsModule, BackButtonComponent, LoaderComponent, LoadingOverlay, InfoTooltipComponent],
+  imports: [CommonModule, ButtonComponent, IconComponent, FormsModule, BackButtonComponent, LoaderComponent, LoadingOverlay, InfoTooltipComponent, PaginationComponent],
   templateUrl: './administrar-publicacion-detalle.html',
 })
 export class AdministrarPublicacionDetalleComponent implements OnInit {
@@ -41,6 +42,8 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
   busquedaPedido = signal('');
   filtrEstadoPedido = signal<number | null>(null);
   pedidoSeleccionado = signal<Pedido | null>(null);
+  paginaActualPedidos = signal(1);
+  itemsPorPaginaPedidos = signal(10);
 
   // ── Señas Computadas ──────────────────────────────────────────
 
@@ -108,6 +111,38 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
     });
   });
 
+  pedidosPaginados = computed(() => {
+    const all = this.pedidosFiltrados();
+    const page = this.paginaActualPedidos();
+    const limit = this.itemsPorPaginaPedidos();
+    const start = (page - 1) * limit;
+    return all.slice(start, start + limit);
+  });
+
+  onBusquedaPedidoChange(valor: string): void {
+    this.busquedaPedido.set(valor);
+    this.paginaActualPedidos.set(1);
+  }
+
+  setEstadoPedidoFiltro(estadoId: number | null): void {
+    this.filtrEstadoPedido.set(estadoId);
+    this.paginaActualPedidos.set(1);
+  }
+
+  limpiarFiltrosPedidos(): void {
+    this.busquedaPedido.set('');
+    this.filtrEstadoPedido.set(null);
+    this.paginaActualPedidos.set(1);
+  }
+
+  onPaginaPedidosChange(page: number): void {
+    this.paginaActualPedidos.set(page);
+  }
+
+  onItemsPorPaginaPedidosChange(limit: number): void {
+    this.itemsPorPaginaPedidos.set(limit);
+  }
+
   /** Pedidos En preparación disponibles para marcar en camino */
   pedidosEnPreparacion = computed(() =>
     (this.paquete()?.pedidos ?? []).filter(p => p.estadoId === 4)
@@ -133,6 +168,13 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
     this.paqueteService.getPaqueteById(id).subscribe({
       next: (data) => {
         this.paquete.set(data);
+        const maxPage = Math.max(
+          1,
+          Math.ceil(this.pedidosFiltrados().length / this.itemsPorPaginaPedidos())
+        );
+        if (this.paginaActualPedidos() > maxPage) {
+          this.paginaActualPedidos.set(maxPage);
+        }
         this.loading.set(false);
       },
       error: () => {

@@ -99,7 +99,7 @@
         <!-- ══════════════════════════════════════════════════════ -->
         <!-- SECCIÓN 1 — Requieren tu atención (Completos)         -->
         <!-- ══════════════════════════════════════════════════════ -->
-        <div
+        <div #seccionCompletos
             class="bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100/60 p-6 sm:p-8 mb-8 transition-all mb-6 sm:mb-8">
 
             <!-- Header de sección -->
@@ -136,12 +136,19 @@
             <!-- Listado de paquetes completos -->
             } @else if (paquetesCompletos().length > 0) {
             <div class="grid grid-cols-1 gap-4">
-                @for (paquete of paquetesCompletos(); track paquete.id_paquete_publicado) {
+                @for (paquete of paquetesCompletosPaginados(); track paquete.id_paquete_publicado) {
                 <app-admin-paquete-card [paquete]="paquete" (confirm)="confirmarPaquete($event)"
                     (refund)="reembolsarPaquete($event)" (duplicate)="duplicarPaquete($event)"
                     (viewDetail)="navigateToPublicacionDetalle($event)" />
                 }
             </div>
+
+            <app-pagination
+                [totalItems]="paquetesCompletos().length"
+                [itemsPerPage]="itemsPorPagina"
+                [currentPage]="paginaActualCompletos()"
+                [scrollOnChange]="false"
+                (pageChange)="cambiarPaginaCompletos($event)" />
 
             <!-- Empty state -->
             } @else {
@@ -261,30 +268,12 @@
             </div>
 
             <!-- Paginación -->
-            @if (mostrarPaginacion()) {
-            <div class="flex items-center justify-center gap-1 mt-6 flex-wrap">
-                <!-- Anterior -->
-                <app-button variant="tertiary" size="sm" [iconStart]="'chevronLeft'"
-                    [disabled]="paginaActualFinalizados() === 1" (click)="cambiarPagina(paginaActualFinalizados() - 1)">
-                    Anterior
-                </app-button>
-
-                <!-- Páginas numeradas -->
-                @for (pagina of paginasArray(); track pagina) {
-                <app-button [variant]="pagina === paginaActualFinalizados() ? 'primary' : 'tertiary'" size="sm"
-                    (click)="cambiarPagina(pagina)">
-                    {{ pagina }}
-                </app-button>
-                }
-
-                <!-- Siguiente -->
-                <app-button variant="tertiary" size="sm" [iconEnd]="'chevronRight'"
-                    [disabled]="paginaActualFinalizados() === totalPaginasFinalizados()"
-                    (click)="cambiarPagina(paginaActualFinalizados() + 1)">
-                    Siguiente
-                </app-button>
-            </div>
-            }
+            <app-pagination
+                [totalItems]="paquetesFinalizados().length"
+                [itemsPerPage]="itemsPorPagina"
+                [currentPage]="paginaActualFinalizados()"
+                [scrollOnChange]="false"
+                (pageChange)="cambiarPagina($event)" />
 
             <!-- Empty state -->
             } @else {

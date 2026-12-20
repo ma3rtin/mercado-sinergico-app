@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   ViewChild,
@@ -12,18 +13,18 @@ import {
 } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { getProductSlugUrl, getPaqueteSlugUrl } from '@app/shared/utils/obfuscator';
 import { FormsModule } from '@angular/forms';
-import { Subject, combineLatest } from 'rxjs';
+import { Subject, Subscription, forkJoin, of } from 'rxjs';
 import {
   debounceTime,
   distinctUntilChanged,
   switchMap,
   catchError,
   finalize,
-  take,
+  map,
 } from 'rxjs/operators';
-import { of } from 'rxjs';
 
 // Services
 import { ProductosService } from '@app/services/producto/producto.service';
@@ -40,25 +41,17 @@ type TipoBusqueda = 'todo' | 'productos' | 'paquetes';
 interface ResultadoBusqueda {
   productos: Producto[];
   paquetes: PaquetePublicado[];
+  totalProductos: number;
+  totalPaquetes: number;
   cargando: boolean;
+  cargandoMas: boolean;
   error: string | null;
 }
 
+const PAGE_SIZE = 6;
+
 /**
- * 🔍 Componente de búsqueda para el header
- *
- * Características:
- * - Búsqueda en tiempo real con debounce
- * - Filtros por tipo (productos/paquetes)
- * - Versiones desktop y móvil
- * - Navegación directa a resultados
- *
- * @example
- * // Desktop
- * <app-buscador-header variant="desktop" />
- *
- * // Móvil
- * <app-buscador-header variant="mobile" />
+ * 🔍 Componente de búsqueda para el header (búsqueda server-side paginada)
  */
 @Component({
   selector: 'app-buscador-header',
@@ -72,6 +65,7 @@ export class BuscadorComponent {
   private paquetesService = inject(PaquetePublicadoService);
   private router = inject(Router);
   private platformId = inject(PLATFORM_ID);
+  private destroyRef = inject(DestroyRef);
 
   // 📌 ViewChild
   @ViewChild('searchInput') searchInput?: ElementRef<HTMLInputElement>;
@@ -88,16 +82,32 @@ export class BuscadorComponent {
   searchTerm = signal('');
   tipoBusqueda = signal<TipoBusqueda>('todo');
 
-  limiteMostrado = signal<number>(6);
+  limiteMostrado = signal<number>(PAGE_SIZE);
+  private paginaProductos = signal<number>(1);
+  private paginaPaquetes = signal<number>(1);
+  private cargarMasSub?: Subscription;
 
   resultados = signal<ResultadoBusqueda>({
     productos: [],
     paquetes: [],
+    totalProductos: 0,
+    totalPaquetes: 0,
     cargando: false,
+    cargandoMas: false,
     error: null,
   });
 
   // 📊 Computed
+  mostrarProductos = computed(() => {
+    const tipo = this.tipoBusqueda();
+    return tipo === 'todo' || tipo === 'productos';
+  });
+
+  mostrarPaquetes = computed(() => {
+    const tipo = this.tipoBusqueda();
+    return tipo === 'todo' || tipo === 'paquetes';
+  });
+
   hayResultados = computed(() => {
     const res = this.resultados();
     const hayProductos = this.mostrarProductos() && res.productos.length > 0;
@@ -107,31 +117,22 @@ export class BuscadorComponent {
 
   totalResultados = computed(() => {
     const res = this.resultados();
-    return res.productos.length + res.paquetes.length;
+    return (
+      (this.mostrarProductos() ? res.totalProductos : 0) +
+      (this.mostrarPaquetes() ? res.totalPaquetes : 0)
+    );
   });
 
-  productosSlices = computed(() => {
-    const res = this.resultados();
-    return res.productos.slice(0, this.limiteMostrado());
-  });
+  productosSlices = computed(() => this.resultados().productos);
 
-  paquetesSlices = computed(() => {
-    const res = this.resultados();
-    return res.paquetes.slice(0, this.limiteMostrado());
-  });
+  paquetesSlices = computed(() => this.resultados().paquetes);
 
   totalMostrados = computed(() => {
-    return this.productosSlices().length + this.paquetesSlices().length;
-  });
-
-  mostrarProductos = computed(() => {
-    const tipo = this.tipoBusqueda();
-    return tipo === 'todo' || tipo === 'productos';
-  });
-
-  mostrarPaquetes = computed(() => {
-    const tipo = this.tipoBusqueda();
-    return tipo === 'todo' || tipo === 'paquetes';
+    const res = this.resultados();
+    return (
+      (this.mostrarProductos() ? res.productos.length : 0) +
+      (this.mostrarPaquetes() ? res.paquetes.length : 0)
+    );
   });
 
   esMobile = computed(() => this.variant() === 'mobile');
@@ -143,101 +144,87 @@ export class BuscadorComponent {
     if (isPlatformBrowser(this.platformId)) {
       this.setupSearch();
     }
+    this.destroyRef.onDestroy(() => this.cargarMasSub?.unsubscribe());
   }
 
-  // 🔧 Configuración de búsqueda con debounce
+  // 🔧 Configuración de búsqueda server-side con debounce
   private setupSearch(): void {
     this.searchSubject
       .pipe(
         debounceTime(300),
+        map((term) => term.trim()),
         distinctUntilChanged(),
-        switchMap(term => {
-          if (!term.trim()) {
-            this.limiteMostrado.set(6);
+        switchMap((term) => {
+          this.cargarMasSub?.unsubscribe();
+
+          if (!term) {
+            this.paginaProductos.set(1);
+            this.paginaPaquetes.set(1);
+            this.limiteMostrado.set(PAGE_SIZE);
             this.resultados.set({
               productos: [],
               paquetes: [],
+              totalProductos: 0,
+              totalPaquetes: 0,
               cargando: false,
+              cargandoMas: false,
               error: null,
             });
             return of(null);
           }
 
-          this.resultados.update(prev => ({
+          this.resultados.update((prev) => ({
             ...prev,
             cargando: true,
+            cargandoMas: false,
             error: null,
           }));
 
-          return combineLatest({
-            productos: this.productosService.getProductos().pipe(
-              take(1), // 🔑 CLAVE
-              catchError(err => {
-                console.error('❌ Error productos', err);
-                return of([]);
-              })
-            ),
-            paquetes: this.paquetesService.getPaquetes().pipe(
-              take(1), // 🔑 CLAVE
-              catchError(err => {
-                console.error('❌ Error paquetes', err);
-                return of([]);
-              })
-            ),
+          return forkJoin({
+            productos: this.productosService
+              .getProductosPaginados(1, PAGE_SIZE, { name: term }, false)
+              .pipe(
+                catchError((err) => {
+                  console.error('❌ Error buscando productos:', err);
+                  return of({ productos: [] as Producto[], total: 0 });
+                })
+              ),
+            paquetes: this.paquetesService
+              .getPaquetesPaginados(1, PAGE_SIZE, { search: term }, false)
+              .pipe(
+                catchError((err) => {
+                  console.error('❌ Error buscando paquetes:', err);
+                  return of({ paquetes: [] as PaquetePublicado[], total: 0 });
+                })
+              ),
           }).pipe(
             finalize(() => {
-              // 🔑 SIEMPRE se apaga el loading
-              this.resultados.update(prev => ({
+              this.resultados.update((prev) => ({
                 ...prev,
                 cargando: false,
               }));
             })
           );
-        })
+        }),
+        takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(data => {
+      .subscribe((data) => {
         if (!data) return;
 
-        const term = this.searchTerm().toLowerCase();
-
-        const productosFiltrados = data.productos.filter(p => {
-          const marcaNombre =
-            typeof p.marca === 'string'
-              ? p.marca
-              : p.marca?.nombre ?? '';
-
-          const categoriaNombre =
-            typeof p.categoria === 'string'
-              ? p.categoria
-              : p.categoria?.nombre ?? '';
-
-          return (
-            p.nombre?.toLowerCase().includes(term) ||
-            p.descripcion?.toLowerCase().includes(term) ||
-            marcaNombre.toLowerCase().includes(term) ||
-            categoriaNombre.toLowerCase().includes(term)
-          );
-        });
-
-
-        const paquetesFiltrados = data.paquetes.filter(paq =>
-          paq.nombre?.toLowerCase().includes(term) ||
-          paq.paqueteBase?.nombre?.toLowerCase().includes(term) ||
-          paq.paqueteBase?.descripcion?.toLowerCase().includes(term) ||
-          paq.paqueteBase?.marca?.nombre?.toLowerCase().includes(term) ||
-          paq.paqueteBase?.categoria?.nombre?.toLowerCase().includes(term)
-        );
-
-        this.limiteMostrado.set(6);
+        this.paginaProductos.set(1);
+        this.paginaPaquetes.set(1);
+        this.limiteMostrado.set(PAGE_SIZE);
         this.resultados.set({
-          productos: productosFiltrados,
-          paquetes: paquetesFiltrados,
+          productos: data.productos.productos,
+          paquetes: data.paquetes.paquetes,
+          totalProductos: data.productos.total,
+          totalPaquetes: data.paquetes.total,
           cargando: false,
+          cargandoMas: false,
           error: null,
         });
       });
   }
-
 
   // 🔍 Métodos de búsqueda
   onSearchChange(term: string): void {
@@ -268,14 +255,21 @@ export class BuscadorComponent {
   }
 
   limpiarBusqueda(): void {
+    this.cargarMasSub?.unsubscribe();
     this.searchTerm.set('');
-    this.limiteMostrado.set(6);
+    this.paginaProductos.set(1);
+    this.paginaPaquetes.set(1);
+    this.limiteMostrado.set(PAGE_SIZE);
     this.resultados.set({
       productos: [],
       paquetes: [],
+      totalProductos: 0,
+      totalPaquetes: 0,
       cargando: false,
+      cargandoMas: false,
       error: null,
     });
+    this.searchSubject.next('');
   }
 
   limpiarFiltrosYBusqueda(): void {
@@ -321,11 +315,83 @@ export class BuscadorComponent {
   }
 
   cargarMasResultados(): void {
-    const totalActualMostrado = this.totalMostrados();
-    const totalCoincidencias = this.totalResultados();
-    if (totalActualMostrado < totalCoincidencias) {
-      this.limiteMostrado.update(lim => lim + 6);
-    }
+    const term = this.searchTerm().trim();
+    const res = this.resultados();
+    if (!term || res.cargando || res.cargandoMas) return;
+
+    const necesitaMasProductos =
+      this.mostrarProductos() && res.productos.length < res.totalProductos;
+    const necesitaMasPaquetes =
+      this.mostrarPaquetes() && res.paquetes.length < res.totalPaquetes;
+
+    if (!necesitaMasProductos && !necesitaMasPaquetes) return;
+
+    const nextProdPage = this.paginaProductos() + 1;
+    const nextPaqPage = this.paginaPaquetes() + 1;
+
+    this.resultados.update((prev) => ({ ...prev, cargandoMas: true }));
+
+    const productos$ = necesitaMasProductos
+      ? this.productosService
+          .getProductosPaginados(nextProdPage, PAGE_SIZE, { name: term }, false)
+          .pipe(
+            catchError((err) => {
+              console.error('❌ Error cargando más productos:', err);
+              return of(null);
+            })
+          )
+      : of(null);
+
+    const paquetes$ = necesitaMasPaquetes
+      ? this.paquetesService
+          .getPaquetesPaginados(nextPaqPage, PAGE_SIZE, { search: term }, false)
+          .pipe(
+            catchError((err) => {
+              console.error('❌ Error cargando más paquetes:', err);
+              return of(null);
+            })
+          )
+      : of(null);
+
+    this.cargarMasSub?.unsubscribe();
+    this.cargarMasSub = forkJoin({ productos: productos$, paquetes: paquetes$ })
+      .pipe(
+        finalize(() => {
+          this.resultados.update((prev) => ({ ...prev, cargandoMas: false }));
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(({ productos, paquetes }) => {
+        if (this.searchTerm().trim() !== term) return;
+
+        if (productos) {
+          this.paginaProductos.set(nextProdPage);
+        }
+        if (paquetes) {
+          this.paginaPaquetes.set(nextPaqPage);
+        }
+
+        this.limiteMostrado.update((lim) => lim + PAGE_SIZE);
+        this.resultados.update((prev) => {
+          const productosExistentes = new Set(prev.productos.map((p) => p.id_producto));
+          const nuevosProductos = (productos?.productos ?? []).filter(
+            (p) => !productosExistentes.has(p.id_producto)
+          );
+
+          const paquetesExistentes = new Set(prev.paquetes.map((p) => p.id_paquete_publicado));
+          const nuevosPaquetes = (paquetes?.paquetes ?? []).filter(
+            (p) => !paquetesExistentes.has(p.id_paquete_publicado)
+          );
+
+          return {
+            ...prev,
+            productos: [...prev.productos, ...nuevosProductos],
+            paquetes: [...prev.paquetes, ...nuevosPaquetes],
+            totalProductos: productos ? productos.total : prev.totalProductos,
+            totalPaquetes: paquetes ? paquetes.total : prev.totalPaquetes,
+          };
+        });
+      });
   }
 
   // 🎨 Helpers

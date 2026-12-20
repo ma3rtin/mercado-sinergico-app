@@ -35,13 +35,15 @@
                 <input type="text"
                     class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-lg leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-primary-hover focus:border-focus"
                     placeholder="Buscar plantillas por nombre" [value]="searchTerm()"
-                    (input)="searchTerm.set($event.target.value)" />
+                    (input)="onSearchInput($any($event.target).value)" />
             </div>
         </div>
         <div class="sm:w-64">
             <select
-                class="block w-full px-3 py-3 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary-hover focus:border-focus"
-                [value]="sortOrder()">
+                aria-label="Ordenar plantillas"
+                class="block w-full px-3 py-3 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary-hover focus:border-focus cursor-pointer"
+                [value]="sortOrder()"
+                (change)="onSortChange($any($event.target).value)">
                 <option value="asc">Ordenar A-Z</option>
                 <option value="desc">Ordenar Z-A</option>
             </select>
@@ -55,7 +57,7 @@
       </div>
     } @else {
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-6">
-        @for (plantilla of filteredPlantillas(); track plantilla.id) {
+        @for (plantilla of paginatedPlantillas(); track plantilla.id) {
         <div class="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition-shadow">
             <div class="flex items-center justify-between">
                 <h3 class="text-lg font-display text-gray-900">{{ plantilla.nombre }}</h3>
@@ -85,6 +87,20 @@
         </div>
         }
     </div>
+
+    <!-- Paginación -->
+    @if (filteredPlantillas().length > 0) {
+    <div class="mt-6 flex justify-center">
+        <app-pagination
+            [totalItems]="filteredPlantillas().length"
+            [itemsPerPage]="itemsPerPage()"
+            [currentPage]="currentPage()"
+            [showItemsPerPage]="true"
+            [itemsPerPageOptions]="[12, 24, 36]"
+            (pageChange)="onPageChange($event)"
+            (itemsPerPageChange)="onItemsPerPageChange($event)" />
+    </div>
+    }
 
     <!-- Empty State -->
     @if (filteredPlantillas().length === 0) {

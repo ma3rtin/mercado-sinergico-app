@@ -48,6 +48,14 @@ export class PaquetePublicadoService extends ApiService {
             if (filtros.ordenamiento) {
                 params.orden = filtros.ordenamiento;
             }
+            const search = (filtros.search ?? filtros.name)?.trim();
+            if (search) {
+                params.search = search;
+            }
+            const estadoNombre = (filtros.estadoNombre ?? filtros.estado)?.trim();
+            if (estadoNombre) {
+                params.estado = estadoNombre;
+            }
         }
 
         return this.http
@@ -70,8 +78,70 @@ export class PaquetePublicadoService extends ApiService {
             );
     }
 
+    getPaquetesAdminPaginados(
+        page: number,
+        limit: number,
+        filtros?: {
+            search?: string;
+            estado?: string;
+            orden?: string;
+            tiposPaquete?: string[];
+            categorias?: number[];
+            marcas?: number[];
+        },
+        includeArchived = false,
+        incluirCerrados = true
+    ): Observable<{ paquetes: PaquetePublicado[]; total: number }> {
+        const params: Record<string, string> = {
+            page: page.toString(),
+            limit: limit.toString(),
+        };
+        if (incluirCerrados) params['incluirCerrados'] = 'true';
+        if (includeArchived) params['includeArchived'] = 'true';
+
+        if (filtros) {
+            const search = filtros.search?.trim();
+            if (search) params['search'] = search;
+            const estado = filtros.estado?.trim();
+            if (estado) params['estado'] = estado;
+            if (filtros.orden) params['orden'] = filtros.orden;
+            if (filtros.tiposPaquete && filtros.tiposPaquete.length > 0) {
+                params['tiposPaquete'] = filtros.tiposPaquete.join(',');
+            }
+            if (filtros.categorias && filtros.categorias.length > 0) {
+                params['categorias'] = filtros.categorias.join(',');
+            }
+            if (filtros.marcas && filtros.marcas.length > 0) {
+                params['marcas'] = filtros.marcas.join(',');
+            }
+        }
+
+        return this.http
+            .get<PaquetePublicado[]>(this.buildUrl(`${this.apiUrl}/admin`), {
+                observe: 'response',
+                params,
+            })
+            .pipe(
+                timeout(30000),
+                map((response: HttpResponse<PaquetePublicado[]>) => {
+                    const totalHeader = response.headers.get('X-Total-Count');
+                    const total = totalHeader ? parseInt(totalHeader, 10) : 0;
+                    const body = response.body || [];
+                    return { paquetes: body, total: isNaN(total) ? 0 : total };
+                }),
+                catchError((err) => {
+                    console.error('❌ Error cargando publicaciones paginadas (admin):', err);
+                    return throwError(() => err);
+                })
+            );
+    }
+
     getPaqueteById(id: number): Observable<PaquetePublicado> {
         return this.get<PaquetePublicado>(`${this.apiUrl}/${id}`);
+    }
+
+    getPaqueteByIdAdmin(id: number): Observable<PaquetePublicado> {
+        return this.get<PaquetePublicado>(`${this.apiUrl}/admin/${id}`);
     }
 
     createPaquete(paquete: PaquetePublicado): Observable<PaquetePublicado> {

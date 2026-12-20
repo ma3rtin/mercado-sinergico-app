@@ -384,6 +384,7 @@ export class MisPedidosComponent implements OnInit {
               this.pedidos.set(
                 this.pedidos().filter(p => p.id_pedido !== pedido.id_pedido)
               );
+              this.ajustarPaginaActual();
               this.toast.success('Pedido eliminado y salida del paquete confirmada.');
             },
             error: (err) => {
@@ -460,6 +461,7 @@ export class MisPedidosComponent implements OnInit {
             this.pedidos.set(
               this.pedidos().filter(p => p.id_pedido !== pedido.id_pedido)
             );
+            this.ajustarPaginaActual();
             this.toast.success('Saliste del paquete.');
           },
           error: (err) => {
@@ -467,6 +469,16 @@ export class MisPedidosComponent implements OnInit {
           }
         });
     });
+  }
+
+  private ajustarPaginaActual(): void {
+    const maxPage = Math.max(
+      1,
+      Math.ceil(this.pedidosFiltrados().length / this.itemsPorPagina())
+    );
+    if (this.paginaActual() > maxPage) {
+      this.paginaActual.set(maxPage);
+    }
   }
 
   private esEnergico(pedido: Pedido): boolean {

@@ -57,7 +57,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
 
   it('carga el paquete y sus productos', () => {
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([]),
     } as Partial<PaqueteBaseService>);
 
@@ -67,7 +67,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
 
   it('no deja el spinner girando si el paquete no existe', () => {
     const component = montar({
-      getPaquetes: () => of([]),
+      getPaqueteById: () => throwError(() => ({ status: 404 })),
       getProductosByPaqueteBase: () => of([]),
     } as Partial<PaqueteBaseService>);
 
@@ -78,7 +78,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
 
   it('no deja el spinner girando si falla la carga de paquetes', () => {
     const component = montar({
-      getPaquetes: () => throwError(() => new Error('500')),
+      getPaqueteById: () => throwError(() => new Error('500')),
       getProductosByPaqueteBase: () => of([]),
     } as Partial<PaqueteBaseService>);
 
@@ -88,7 +88,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
 
   it('no deja el spinner girando si falla la carga de productos del paquete', () => {
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => throwError(() => new Error('500')),
     } as Partial<PaqueteBaseService>);
 
@@ -119,7 +119,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
     };
 
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([compatibles, incompatibles]),
     } as Partial<PaqueteBaseService>);
 
@@ -142,7 +142,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
     };
 
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([compatibles]),
     } as Partial<PaqueteBaseService>);
 
@@ -163,7 +163,7 @@ describe('EditarPaqueteBaseComponent — carga inicial', () => {
     };
 
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([energico]),
     } as Partial<PaqueteBaseService>);
 
@@ -235,7 +235,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
     const updatePaquete = vi.fn(() => of({} as PaqueteBase));
 
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([incompatible]),
       agregarProductos,
       updatePaquete,
@@ -254,7 +254,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
     const agregarProductos = vi.fn(() => of({} as PaqueteBase));
 
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([producto, incompatible]),
       agregarProductos,
       updatePaquete: vi.fn(() => of({} as PaqueteBase)),
@@ -270,7 +270,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
   it('sincroniza los productos antes de actualizar el paquete', () => {
     const orden: string[] = [];
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([]),
       agregarProductos: vi.fn(() => {
         orden.push('agregarProductos');
@@ -293,7 +293,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
   it('no intenta actualizar el paquete si falla la sincronización de productos', () => {
     const updatePaquete = vi.fn(() => of({} as PaqueteBase));
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([]),
       agregarProductos: () => throwError(() => ({ error: { message: 'incompatibles' } })),
       updatePaquete,
@@ -311,7 +311,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
 
   it('muestra el toast del paso update si falla la actualización del paquete', () => {
     const component = montar({
-      getPaquetes: () => of([paquete]),
+      getPaqueteById: () => of(paquete),
       getProductosByPaqueteBase: () => of([]),
       agregarProductos: () => of({} as PaqueteBase),
       updatePaquete: () => throwError(() => new Error('500')),

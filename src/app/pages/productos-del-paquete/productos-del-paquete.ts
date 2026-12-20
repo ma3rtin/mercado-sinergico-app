@@ -229,14 +229,10 @@ export class ProductosDelPaquete implements OnInit {
     this.paginaActual.set(1); // ✅ Resetear página al cargar nuevo paquete
 
     this.paquetePublicadoService
-      .getPaquetes()
+      .getPaqueteById(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (paquetes) => {
-          const encontrado = paquetes.find(
-            (p) => p.id_paquete_publicado === id
-          );
-
+        next: (encontrado) => {
           if (!encontrado) {
             this.errorMessage.set('Paquete no encontrado');
             this.isLoading.set(false);
@@ -244,12 +240,12 @@ export class ProductosDelPaquete implements OnInit {
           }
 
           this.paquete.set(encontrado);
-          console.log('✅ Paquete cargado:', encontrado);
-
           this.cargarProductosDelPaquete();
         },
-        error: () => {
-          this.errorMessage.set('Error al cargar el paquete');
+        error: (err) => {
+          this.errorMessage.set(
+            err?.status === 404 ? 'Paquete no encontrado' : 'Error al cargar el paquete'
+          );
           this.isLoading.set(false);
         },
       });
@@ -353,6 +349,8 @@ export class ProductosDelPaquete implements OnInit {
   }
 
   limpiarFiltros(): void {
+    this.filtrosActuales = null;
+    this.ordenSeleccionado.set('recientes');
     this.productosFiltrados.set(this.productosOriginales());
     this.paginaActual.set(1); // ✅ Resetear a página 1 al limpiar
   }

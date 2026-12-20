@@ -1,53 +1,77 @@
 @if (shouldShow()) {
-  <div class="flex justify-center w-full my-8">
-    <nav class="inline-flex items-center gap-1 sm:gap-2 font-body" role="navigation" aria-label="Pagination">
+  <div class="flex flex-col sm:flex-row items-center justify-center gap-4 w-full my-8">
+    @if (showPageControls()) {
+      <nav class="inline-flex items-center gap-1 sm:gap-2 font-body" role="navigation" aria-label="Paginación">
 
-      <!-- Botón Anterior -->
-      @if (currentPage() > 1) {
-        <button
-          type="button"
-          (click)="onPageChanged(currentPage() - 1)"
-          [class]="getNavButtonClass()"
-          aria-label="Página anterior">
-          <svg class="w-4 h-4 mr-1 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-          </svg>
-          <span class="hidden sm:inline">Anterior</span>
-        </button>
-      }
-
-      <!-- Números de página -->
-      <div class="flex items-center gap-1 sm:gap-2 mx-2">
-        @for (page of getPageNumbers(); track page) {
-          @if (page === 100) {
-            <span class="px-1 text-gray-500 tracking-widest select-none">...</span>
-          } @else {
-            <button
-              type="button"
-              [class]="getNumberButtonClass(page === currentPage())"
-              (click)="onPageChanged(page)"
-              [attr.aria-label]="'Página ' + page"
-              [attr.aria-current]="page === currentPage() ? 'page' : null">
-              {{ page }}
-            </button>
-          }
+        <!-- Botón Anterior -->
+        @if (currentPage() > 1) {
+          <button
+            type="button"
+            (click)="onPageChanged(currentPage() - 1)"
+            [class]="getNavButtonClass()"
+            [attr.aria-label]="previousLabel()">
+            <svg class="w-4 h-4 mr-1 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span class="hidden sm:inline">{{ previousLabel() }}</span>
+          </button>
         }
+
+        <!-- Números de página -->
+        <div class="flex items-center gap-1 sm:gap-2 mx-2">
+          @for (item of getPageNumbers(); track item.key) {
+            @if (item.kind === 'ellipsis') {
+              <span class="px-1 text-gray-500 tracking-widest select-none" aria-hidden="true">...</span>
+            } @else {
+              <button
+                type="button"
+                [class]="getNumberButtonClass(item.page === currentPage())"
+                (click)="onPageChanged(item.page)"
+                [attr.aria-label]="'Página ' + item.page"
+                [attr.aria-current]="item.page === currentPage() ? 'page' : null">
+                {{ item.page }}
+              </button>
+            }
+          }
+        </div>
+
+        <!-- Botón Siguiente -->
+        @if (currentPage() < totalPages()) {
+          <button
+            type="button"
+            (click)="onPageChanged(currentPage() + 1)"
+            [class]="getNavButtonClass()"
+            [attr.aria-label]="nextLabel()">
+            <span class="hidden sm:inline">{{ nextLabel() }}</span>
+            <svg class="w-4 h-4 ml-1 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        }
+
+      </nav>
+    }
+
+    @if (showPerPageSelector()) {
+      <div class="inline-flex items-center gap-2 text-sm text-gray-600 font-body">
+        <span class="whitespace-nowrap font-medium">Por página:</span>
+        <div class="relative">
+          <select
+            aria-label="Elementos por página"
+            [value]="itemsPerPage()"
+            (change)="onItemsPerPageChanged($event)"
+            class="appearance-none bg-white border border-gray-200 text-gray-700 text-sm rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary pl-3 pr-7 py-1.5 cursor-pointer font-medium shadow-sm transition-colors hover:bg-gray-50">
+            @for (option of effectiveItemsPerPageOptions(); track option) {
+              <option [value]="option" [selected]="option === itemsPerPage()">{{ option }}</option>
+            }
+          </select>
+          <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+          </div>
+        </div>
       </div>
-
-      <!-- Botón Siguiente -->
-      @if (currentPage() < totalPages()) {
-        <button
-          type="button"
-          (click)="onPageChanged(currentPage() + 1)"
-          [class]="getNavButtonClass()"
-          aria-label="Página siguiente">
-          <span class="hidden sm:inline">Siguiente</span>
-          <svg class="w-4 h-4 ml-1 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-      }
-
-    </nav>
+    }
   </div>
 }

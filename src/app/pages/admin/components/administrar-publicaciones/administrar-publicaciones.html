@@ -17,7 +17,7 @@
       @if (!loading()) {
       <div class="flex items-center gap-2 bg-brand-primary/10 text-brand-primary px-4 py-2 rounded-xl w-fit">
         <app-icon name="package" size="18" />
-        <span class="font-semibold text-sm">{{ filteredPaquetes().length }} publicaciones</span>
+        <span class="font-semibold text-sm">{{ totalPaquetes() }} publicaciones</span>
       </div>
       }
     </div>
@@ -32,11 +32,11 @@
             <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-text-muted">
               <app-icon name="search" size="18" />
             </div>
-            <input type="text" placeholder="Buscar por nombre o zona..." (input)="onSearch($event)"
+            <input type="text" placeholder="Buscar por nombre, marca o categoría..." [value]="searchTerm()" (input)="onSearch($event)"
               class="w-full pl-10 pr-4 py-2.5 border-2 border-border-default rounded-xl text-sm font-body focus:outline-none focus:border-brand-primary transition-colors bg-bg-app text-text-primary" />
           </div>
 
-          <button (click)="mostrarArchivadas.set(!mostrarArchivadas())"
+          <button (click)="toggleMostrarArchivadas()"
             [title]="mostrarArchivadas() ? 'Ocultar publicaciones archivadas' : 'Mostrar publicaciones archivadas'"
             [class]="'w-[46px] h-[46px] flex items-center justify-center rounded-xl border-2 transition-all active:scale-95 cursor-pointer shrink-0 ' +
                       (mostrarArchivadas() 
@@ -67,7 +67,7 @@
       class="flex items-center gap-2 bg-brand-primary/10 border border-brand-primary/30 text-brand-primary px-4 py-3 rounded-xl mb-4 text-sm">
       <app-icon name="target" size="18" />
       <span>Navegaste desde el perfil — el paquete destacado está marcado abajo.</span>
-      <button (click)="highlightedId.set(null)"
+      <button (click)="clearHighlight()"
         class="ml-auto text-text-muted hover:text-text-secondary transition-colors">
         <app-icon name="x" size="16" />
       </button>
@@ -88,7 +88,7 @@
       </app-button>
     </div>
 
-    } @else if (filteredPaquetes().length === 0) {
+    } @else if (paquetesVisibles().length === 0) {
     <div class="text-center py-20 bg-bg-surface rounded-2xl shadow-sm border border-border-default">
       <app-icon name="inbox" size="64" class="text-text-muted mx-auto mb-4" />
       <p class="text-text-secondary text-lg font-medium">No se encontraron publicaciones</p>
@@ -97,7 +97,7 @@
 
     } @else {
     <div class="flex flex-col gap-4">
-      @for (paquete of paginatedPaquetes(); track paquete.id_paquete_publicado) {
+      @for (paquete of paquetesVisibles(); track paquete.id_paquete_publicado) {
 
       <!-- Wrapper con animación de highlight -->
       <div [class]="isHighlighted(paquete)
@@ -117,14 +117,16 @@
     </div>
 
     <!-- Paginación -->
-    @if (filteredPaquetes().length > 0) {
+    @if (totalPaquetes() > 0) {
     <div class="mt-8 flex justify-center pb-4">
-      <app-pagination 
-        [totalItems]="filteredPaquetes().length" 
+      <app-pagination
+        [totalItems]="totalPaquetes()"
         [itemsPerPage]="itemsPerPage()"
-        [currentPage]="currentPage()" 
-        [autoHide]="false"
-        (pageChange)="onPageChange($event)" />
+        [currentPage]="currentPage()"
+        [showItemsPerPage]="true"
+        [itemsPerPageOptions]="[10, 20, 30]"
+        (pageChange)="onPageChange($event)"
+        (itemsPerPageChange)="onItemsPerPageChange($event)" />
     </div>
     }
 

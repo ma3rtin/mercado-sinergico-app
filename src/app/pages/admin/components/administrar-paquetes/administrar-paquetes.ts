@@ -1,7 +1,9 @@
-import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 
 // Models
@@ -39,62 +41,95 @@ export class AdministrarPaquetesComponent implements OnInit {
   private baseService = inject(PaqueteBaseService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+
+  private readonly recargar$ = new Subject<void>();
+  private readonly busqueda$ = new Subject<string>();
 
   // States
   paquetesBase = signal<PaqueteBase[]>([]);
+  totalPaquetes = signal(0);
   searchTerm = signal('');
   isLoading = signal(true);
   isDuplicando = signal(false);
   isArchivando = signal(false);
   currentPage = signal(1);
-  itemsPerPage = signal(10);
+  itemsPerPage = signal(12); // Múltiplo de 1, 2 y 3 columnas (sin cards huérfanas)
   mostrarArchivados = signal(false);
 
-  // Computed
-  filteredBase = computed(() => {
-    const term = this.searchTerm().toLowerCase().trim();
-    return this.paquetesBase().filter(p =>
-      (p.nombre ?? '').toLowerCase().includes(term) ||
-      (p.descripcion ?? '').toLowerCase().includes(term)
-    );
-  });
+  ngOnInit(): void {
+    this.recargar$
+      .pipe(
+        switchMap(() => {
+          this.isLoading.set(true);
+          return this.baseService
+            .getPaquetesPaginados(
+              this.currentPage(),
+              this.itemsPerPage(),
+              { search: this.searchTerm().trim() || undefined },
+              this.mostrarArchivados()
+            )
+            .pipe(
+              map((res) => ({ ok: true as const, res })),
+              catchError(() => of({ ok: false as const }))
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((result) => {
+        this.isLoading.set(false);
+        if (!result.ok) {
+          this.toast.error('Error al cargar paquetes base');
+          return;
+        }
+        const { paquetes, total } = result.res;
+        const maxPage = Math.max(1, Math.ceil(total / this.itemsPerPage()));
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadData();
+          return;
+        }
+        this.paquetesBase.set(paquetes);
+        this.totalPaquetes.set(total);
+      });
 
-  paginatedBase = computed(() => {
-    const all = this.filteredBase();
-    const page = this.currentPage();
-    const limit = this.itemsPerPage();
-    const start = (page - 1) * limit;
-    return all.slice(start, start + limit);
-  });
+    this.busqueda$
+      .pipe(
+        debounceTime(300),
+        map((term) => term.trim()),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.currentPage.set(1);
+        this.loadData();
+      });
 
-  constructor() {
-    effect(() => {
-      this.mostrarArchivados();
-      this.loadData();
-    }, { allowSignalWrites: true });
+    this.loadData();
+  }
 
-    effect(() => {
-      this.searchTerm();
-      this.currentPage.set(1);
-    }, { allowSignalWrites: true });
+  onSearchInput(term: string): void {
+    this.searchTerm.set(term);
+    this.busqueda$.next(term);
+  }
+
+  toggleMostrarArchivados(): void {
+    this.mostrarArchivados.update((v) => !v);
+    this.currentPage.set(1);
+    this.loadData();
   }
 
   onPageChange(page: number): void {
     this.currentPage.set(page);
+    this.loadData();
   }
 
-  ngOnInit(): void {
-    // La carga inicial la realiza el efecto del constructor al evaluar mostrarArchivados()
+  onItemsPerPageChange(limit: number): void {
+    this.itemsPerPage.set(limit);
   }
 
   loadData(): void {
-    this.isLoading.set(true);
-    this.baseService.getPaquetes(this.mostrarArchivados()).pipe(
-      finalize(() => this.isLoading.set(false))
-    ).subscribe({
-      next: (data) => this.paquetesBase.set(data),
-      error: () => this.toast.error('Error al cargar paquetes base')
-    });
+    this.recargar$.next();
   }
 
   // --- Acciones Paquete Base ---
@@ -117,18 +152,21 @@ export class AdministrarPaquetesComponent implements OnInit {
       cancelButtonText: 'Cancelar',
       confirmButtonColor: '#2E608C',
       cancelButtonColor: '#9ca3af',
-    }).then(result => {
+    }).then((result) => {
       if (result.isConfirmed) {
         this.isDuplicando.set(true);
-        this.baseService.duplicarPaquete(paquete.id_paquete_base!).subscribe({
-          next: () => {
-            this.toast.success('Paquete base duplicado con éxito');
-            this.loadData();
-          },
-          error: () => {
-            this.toast.error('No se pudo duplicar el paquete base');
-          },
-        }).add(() => this.isDuplicando.set(false));
+        this.baseService
+          .duplicarPaquete(paquete.id_paquete_base!)
+          .subscribe({
+            next: () => {
+              this.toast.success('Paquete base duplicado con éxito');
+              this.loadData();
+            },
+            error: () => {
+              this.toast.error('No se pudo duplicar el paquete base');
+            },
+          })
+          .add(() => this.isDuplicando.set(false));
       }
     });
   }
@@ -146,24 +184,31 @@ export class AdministrarPaquetesComponent implements OnInit {
       cancelButtonText: 'Cancelar',
       confirmButtonColor: '#2E608C',
       cancelButtonColor: '#9ca3af',
-    }).then(result => {
+    }).then((result) => {
       if (result.isConfirmed) {
         this.isArchivando.set(true);
-        this.baseService.archivarPaquete(paquete.id_paquete_base!, nuevoEstado).subscribe({
-          next: () => {
-            this.toast.success(`Paquete base ${nuevoEstado ? 'archivado' : 'desarchivado'} correctamente`);
-            this.loadData();
-          },
-          error: () => {
-            this.toast.error(`No se pudo ${accion} el paquete base`);
-          },
-        }).add(() => this.isArchivando.set(false));
+        this.baseService
+          .archivarPaquete(paquete.id_paquete_base!, nuevoEstado)
+          .subscribe({
+            next: () => {
+              this.toast.success(
+                `Paquete base ${nuevoEstado ? 'archivado' : 'desarchivado'} correctamente`
+              );
+              this.loadData();
+            },
+            error: () => {
+              this.toast.error(`No se pudo ${accion} el paquete base`);
+            },
+          })
+          .add(() => this.isArchivando.set(false));
       }
     });
   }
 
   publicarPaquete(paquete: PaqueteBase): void {
-    this.router.navigate(['/admin/publicar-paquete'], { queryParams: { baseId: paquete.id_paquete_base } });
+    this.router.navigate(['/admin/publicar-paquete'], {
+      queryParams: { baseId: paquete.id_paquete_base },
+    });
   }
 
   volverAlPerfil(): void {
@@ -172,7 +217,7 @@ export class AdministrarPaquetesComponent implements OnInit {
 
   // --- Helpers ---
   getImagenUrl(paquete: PaqueteBase | undefined): string {
-    if (!paquete) return '/assets/placeholder.png';
-    return paquete.imagen_url || '/assets/placeholder.png';
+    if (!paquete) return '/assets/images/placeholder-product.png';
+    return paquete.imagen_url || '/assets/images/placeholder-product.png';
   }
 }

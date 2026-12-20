@@ -327,29 +327,25 @@ export class DetalleProductoSumarse implements OnInit {
   }
 
   private loadPaqueteSeleccionado(id: number): void {
-    console.log('📦 Cargando paquete ID:', id);
-
-    this.paquetePublicadoService.getPaquetes()
+    this.paquetePublicadoService.getPaqueteById(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (paquetes) => {
-          const paquete = paquetes.find(p => p.id_paquete_publicado === id);
-
+        next: (paquete) => {
           if (!paquete) {
-            console.error('❌ Paquete no encontrado con ID:', id);
             this.errorMessage.set('Paquete no encontrado');
             this.isLoading.set(false);
             return;
           }
 
-          console.log('✅ Paquete encontrado:', paquete);
           this.paqueteSeleccionado.set(paquete);
           this.paqueteCargado.set(true);
           this.finalizarCarga();
         },
         error: (error) => {
           console.error('❌ Error cargando paquete:', error);
-          this.errorMessage.set('No se pudo cargar el paquete');
+          this.errorMessage.set(
+            error?.status === 404 ? 'Paquete no encontrado' : 'No se pudo cargar el paquete'
+          );
           this.isLoading.set(false);
         }
       });

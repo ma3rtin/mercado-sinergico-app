@@ -11,6 +11,7 @@ import { ToastService } from '@app/services/toast/toast.service';
 import { AdminPaqueteCard } from '@app/shared/admin-paquete-card/admin-paquete-card';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
+import { PaginationComponent } from '@app/shared/paginacion/paginacion';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 
@@ -19,7 +20,7 @@ const ITEMS_POR_PAGINA = 5;
 @Component({
   selector: 'app-perfil-admin',
   standalone: true,
-  imports: [CommonModule, RouterModule, ButtonComponent, IconComponent, AdminPaqueteCard, LoaderComponent, LoadingOverlay],
+  imports: [CommonModule, RouterModule, ButtonComponent, IconComponent, AdminPaqueteCard, LoaderComponent, LoadingOverlay, PaginationComponent],
   templateUrl: './perfil-admin.html',
   styleUrl: './perfil-admin.css',
 })
@@ -31,13 +32,17 @@ export class PerfilAdmin implements OnInit {
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
 
+  @ViewChild('seccionCompletos') seccionCompletos?: ElementRef<HTMLElement>;
   @ViewChild('seccionFinalizados') seccionFinalizados?: ElementRef<HTMLElement>;
+
+  readonly itemsPorPagina = ITEMS_POR_PAGINA;
 
   usuario = signal<Usuario | null>(null);
 
   paquetesCompletos = signal<PaquetePublicado[]>([]);
   loadingCompletos = signal(true);
   errorCompletos = signal<string | null>(null);
+  paginaActualCompletos = signal(1);
 
   paquetesFinalizados = signal<PaquetePublicado[]>([]);
   loadingFinalizados = signal(true);
@@ -48,9 +53,19 @@ export class PerfilAdmin implements OnInit {
   overlayTitulo = signal<string>('Procesando...');
   overlayMensajes = signal<string[]>([]);
 
-  // 📐 Computed — Paginación de finalizados
+  // 📐 Computed — Paginación de completos y finalizados
+  readonly totalPaginasCompletos = computed(() =>
+    Math.max(1, Math.ceil(this.paquetesCompletos().length / ITEMS_POR_PAGINA))
+  );
+
+  readonly paquetesCompletosPaginados = computed(() => {
+    const pagina = this.paginaActualCompletos();
+    const inicio = (pagina - 1) * ITEMS_POR_PAGINA;
+    return this.paquetesCompletos().slice(inicio, inicio + ITEMS_POR_PAGINA);
+  });
+
   readonly totalPaginasFinalizados = computed(() =>
-    Math.ceil(this.paquetesFinalizados().length / ITEMS_POR_PAGINA)
+    Math.max(1, Math.ceil(this.paquetesFinalizados().length / ITEMS_POR_PAGINA))
   );
 
   readonly paquetesFinalizadosPaginados = computed(() => {
@@ -59,26 +74,17 @@ export class PerfilAdmin implements OnInit {
     return this.paquetesFinalizados().slice(inicio, inicio + ITEMS_POR_PAGINA);
   });
 
-  readonly mostrarPaginacion = computed(() =>
-    this.paquetesFinalizados().length > ITEMS_POR_PAGINA
-  );
-
-  readonly paginasArray = computed(() =>
-    Array.from({ length: this.totalPaginasFinalizados() }, (_, i) => i + 1)
-  );
-
   // ─────────────────────────────────────────────────────────────
   // Ciclo de vida
   // ─────────────────────────────────────────────────────────────
 
   ngOnInit() {
     this.loadPerfil();
-    this.loadPaquetesCompletos();
-    this.loadPaquetesFinalizados();
+    this.loadPaquetesPanel();
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Carga de datos
+  // Carga de datos (una sola llamada para completos + finalizados)
   // ─────────────────────────────────────────────────────────────
 
   loadPerfil() {
@@ -88,44 +94,72 @@ export class PerfilAdmin implements OnInit {
     });
   }
 
-  loadPaquetesCompletos() {
+  loadPaquetesPanel() {
     this.loadingCompletos.set(true);
+    this.loadingFinalizados.set(true);
     this.errorCompletos.set(null);
+    this.errorFinalizados.set(null);
 
-    this.paquetePublicadoService.getPaquetesCompletos().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (paquetes) => {
-        this.paquetesCompletos.set(paquetes);
-        this.loadingCompletos.set(false);
-      },
-      error: (err) => {
-        console.error('Error al cargar paquetes completos:', err);
-        this.errorCompletos.set('No se pudieron cargar los paquetes que requieren atención.');
-        this.loadingCompletos.set(false);
-      },
-    });
+    this.paquetePublicadoService
+      .getAllPaquetes(false)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (paquetes) => {
+          const activos = paquetes.filter((p) => !p.archivado);
+
+          const completos = activos.filter((p) => {
+            const nombre = p.estado?.nombre?.toLowerCase();
+            return nombre === 'completo' || nombre === 'confirmado';
+          });
+          const finalizados = activos.filter((p) => {
+            const nombre = p.estado?.nombre?.toLowerCase();
+            return nombre === 'recibido' || nombre === 'cancelado';
+          });
+
+          this.paquetesCompletos.set(completos);
+          this.paquetesFinalizados.set(finalizados);
+
+          const maxPagCompletos = Math.max(1, Math.ceil(completos.length / ITEMS_POR_PAGINA));
+          if (this.paginaActualCompletos() > maxPagCompletos) {
+            this.paginaActualCompletos.set(maxPagCompletos);
+          }
+
+          const maxPagFinalizados = Math.max(1, Math.ceil(finalizados.length / ITEMS_POR_PAGINA));
+          if (this.paginaActualFinalizados() > maxPagFinalizados) {
+            this.paginaActualFinalizados.set(maxPagFinalizados);
+          }
+
+          this.loadingCompletos.set(false);
+          this.loadingFinalizados.set(false);
+        },
+        error: (err) => {
+          console.error('Error al cargar paquetes del panel:', err);
+          this.errorCompletos.set('No se pudieron cargar los paquetes que requieren atención.');
+          this.errorFinalizados.set('No se pudieron cargar los paquetes finalizados.');
+          this.loadingCompletos.set(false);
+          this.loadingFinalizados.set(false);
+        },
+      });
+  }
+
+  loadPaquetesCompletos() {
+    this.loadPaquetesPanel();
   }
 
   loadPaquetesFinalizados() {
-    this.loadingFinalizados.set(true);
-    this.errorFinalizados.set(null);
-    this.paginaActualFinalizados.set(1);
-
-    this.paquetePublicadoService.getPaquetesFinalizados().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (paquetes) => {
-        this.paquetesFinalizados.set(paquetes);
-        this.loadingFinalizados.set(false);
-      },
-      error: (err) => {
-        console.error('Error al cargar paquetes finalizados:', err);
-        this.errorFinalizados.set('No se pudieron cargar los paquetes finalizados.');
-        this.loadingFinalizados.set(false);
-      },
-    });
+    this.loadPaquetesPanel();
   }
 
   // ─────────────────────────────────────────────────────────────
   // Paginación
   // ─────────────────────────────────────────────────────────────
+
+  cambiarPaginaCompletos(pagina: number) {
+    const total = this.totalPaginasCompletos();
+    if (pagina < 1 || pagina > total) return;
+    this.paginaActualCompletos.set(pagina);
+    this.seccionCompletos?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   cambiarPagina(pagina: number) {
     const total = this.totalPaginasFinalizados();
@@ -223,8 +257,7 @@ export class PerfilAdmin implements OnInit {
           ).subscribe({
             next: () => {
               this.toastService.success('Compra confirmada con éxito');
-              this.loadPaquetesCompletos();
-              this.loadPaquetesFinalizados();
+              this.loadPaquetesPanel();
             },
             error: () => this.toastService.error('Error al confirmar la compra'),
           });
@@ -254,8 +287,7 @@ export class PerfilAdmin implements OnInit {
           ).subscribe({
             next: () => {
               this.toastService.success('Paquete cancelado y reembolsos procesados');
-              this.loadPaquetesCompletos();
-              this.loadPaquetesFinalizados();
+              this.loadPaquetesPanel();
             },
             error: () => this.toastService.error('Error al procesar el reembolso'),
           });

@@ -64,6 +64,16 @@ export class ProductosService extends ApiService {
       if (filtros.ordenamiento) {
         params.orden = filtros.ordenamiento;
       }
+      const nombreBusqueda = (filtros.name ?? filtros.search)?.trim();
+      if (nombreBusqueda) {
+        params.name = nombreBusqueda;
+      }
+      if (filtros.tipo) {
+        params.tipo = filtros.tipo;
+      }
+      if (filtros.ordenEstricto) {
+        params.ordenEstricto = 'true';
+      }
     }
 
     return this.http

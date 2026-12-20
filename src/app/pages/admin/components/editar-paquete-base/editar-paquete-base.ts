@@ -139,11 +139,14 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
   }
 
   cargarDatos(): void {
+    const id = this.idPaquete();
+    if (!id) {
+      this.isLoading.set(false);
+      return;
+    }
     this.isLoading.set(true);
-    // Simulado hasta tener getPaqueteById en baseService
-    this.baseService.getPaquetes().subscribe({
-      next: paquetes => {
-        const p = paquetes.find(x => x.id_paquete_base === this.idPaquete());
+    this.baseService.getPaqueteById(id).subscribe({
+      next: p => {
         if (!p) {
           this.isLoading.set(false);
           this.toast.error('No encontramos ese paquete. Puede que lo hayan eliminado.');
@@ -185,8 +188,13 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
         });
       },
       error: (err) => {
-        console.error('❌ Error al cargar paquetes:', err);
+        console.error('❌ Error al cargar paquete:', err);
         this.isLoading.set(false);
+        if (err?.status === 404) {
+          this.toast.error('No encontramos ese paquete. Puede que lo hayan eliminado.');
+          this.router.navigate(['/admin/administrar-paquetes']);
+          return;
+        }
         this.toast.error('No pudimos cargar el paquete. Recargá la página.');
       }
     });

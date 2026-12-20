@@ -43,12 +43,11 @@
         <!-- 🦴 SKELETON -->
         <div skeleton>
           <div class="grid grid-cols-1
-                      sm:grid-cols-3
+                      sm:grid-cols-2
                       lg:grid-cols-3
-                      xl:grid-cols-3
                       2xl:grid-cols-4
                       gap-4 sm:gap-5 lg:gap-6 xl:gap-8 pt-6">
-            @for (i of [1,2,3,4,5,6,7,8]; track i) {
+            @for (i of [1,2,3,4,5,6,7,8,9,10,11,12]; track i) {
             <div
               class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col h-full animate-pulse">
               <!-- Imagen -->
@@ -79,9 +78,8 @@
         <!-- ✅ Grid -->
         @else {
         <div class="grid grid-cols-1
-                      sm:grid-cols-3
+                      sm:grid-cols-2
                       lg:grid-cols-3
-                      xl:grid-cols-3
                       2xl:grid-cols-4
                       gap-4 sm:gap-5 lg:gap-6 xl:gap-8">
 

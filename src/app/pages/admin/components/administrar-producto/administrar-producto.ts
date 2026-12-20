@@ -1,6 +1,9 @@
-import { Component, computed, effect, inject, signal, TemplateRef, ViewChild } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal, TemplateRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 
 // Models
@@ -20,6 +23,27 @@ import { LoaderComponent } from '@app/shared/loader/loader';
 import { InfoTooltipComponent } from '@app/shared/info-tooltip/info-tooltip';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
 
+type SortOrderAdmin =
+  | 'nombre-asc'
+  | 'nombre-desc'
+  | 'precio-asc'
+  | 'precio-desc'
+  | 'marca-asc'
+  | 'marca-desc'
+  | 'stock-asc'
+  | 'stock-desc';
+
+const ORDEN_API_MAP: Record<SortOrderAdmin, string> = {
+  'nombre-asc': 'a-z',
+  'nombre-desc': 'z-a',
+  'precio-asc': 'precio-asc',
+  'precio-desc': 'precio-desc',
+  'marca-asc': 'marca-asc',
+  'marca-desc': 'marca-desc',
+  'stock-asc': 'stock-asc',
+  'stock-desc': 'stock-desc',
+};
+
 @Component({
   selector: 'app-administrar-productos',
   standalone: true,
@@ -36,16 +60,21 @@ import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
   ],
   templateUrl: './administrar-producto.html',
 })
-export class AdministrarProductosComponent {
+export class AdministrarProductosComponent implements OnInit {
   @ViewChild('guiaSimbolosTemplate') guiaSimbolosTemplate!: TemplateRef<any>;
 
   private productosService = inject(ProductosService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+
+  private readonly recargar$ = new Subject<void>();
+  private readonly busqueda$ = new Subject<string>();
 
   productos = signal<Producto[]>([]);
+  totalProductos = signal(0);
   searchTerm = signal('');
-  sortOrder = signal<'nombre-asc' | 'nombre-desc' | 'precio-asc' | 'precio-desc' | 'marca-asc' | 'marca-desc' | 'stock-asc' | 'stock-desc'>('nombre-asc');
+  sortOrder = signal<SortOrderAdmin>('nombre-asc');
   isLoading = signal(true);
   currentPage = signal(1);
   itemsPerPage = signal(10);
@@ -55,84 +84,92 @@ export class AdministrarProductosComponent {
   overlayTitulo = signal('Procesando...');
   overlayMensajes = signal<string[]>([]);
 
-
-  filteredProductos = computed(() => {
-    const term = this.searchTerm().toLowerCase().trim();
-    const sorted = [...this.productos()];
-
-    const getMarcaNombre = (p: Producto) =>
-      typeof p.marca === 'string'
-        ? p.marca
-        : p.marca?.nombre || '';
-
-    const getCategoriaNombre = (p: Producto) =>
-      typeof p.categoria === 'string'
-        ? p.categoria
-        : p.categoria?.nombre || '';
-
-    const filtered = term
-      ? sorted.filter(p =>
-        p.nombre.toLowerCase().includes(term) ||
-        getMarcaNombre(p).toLowerCase().includes(term) ||
-        getCategoriaNombre(p).toLowerCase().includes(term)
+  ngOnInit(): void {
+    this.recargar$
+      .pipe(
+        switchMap(() => {
+          this.isLoading.set(true);
+          return this.productosService
+            .getProductosPaginados(
+              this.currentPage(),
+              this.itemsPerPage(),
+              {
+                name: this.searchTerm().trim() || undefined,
+                ordenamiento: ORDEN_API_MAP[this.sortOrder()],
+                ordenEstricto: true,
+              },
+              this.mostrarArchivados()
+            )
+            .pipe(
+              map((res) => ({ ok: true as const, res })),
+              catchError((error) => {
+                console.error('Error cargando productos:', error);
+                return of({ ok: false as const });
+              })
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef)
       )
-      : sorted;
+      .subscribe((result) => {
+        this.isLoading.set(false);
+        if (!result.ok) {
+          this.toast.error('Error al cargar los productos');
+          return;
+        }
+        const { productos, total } = result.res;
+        const maxPage = Math.max(1, Math.ceil(total / this.itemsPerPage()));
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadProductos();
+          return;
+        }
+        this.productos.set(productos);
+        this.totalProductos.set(total);
+      });
 
-    const order = this.sortOrder();
-    filtered.sort((a, b) => {
-      switch (order) {
-        case 'nombre-asc': return a.nombre.localeCompare(b.nombre);
-        case 'nombre-desc': return b.nombre.localeCompare(a.nombre);
-        case 'precio-asc': return a.precio - b.precio;
-        case 'precio-desc': return b.precio - a.precio;
-        case 'marca-asc': return getMarcaNombre(a).localeCompare(getMarcaNombre(b));
-        case 'marca-desc': return getMarcaNombre(b).localeCompare(getMarcaNombre(a));
-        case 'stock-asc': return (a.stock || 0) - (b.stock || 0);
-        case 'stock-desc': return (b.stock || 0) - (a.stock || 0);
-        default: return 0;
-      }
-    });
+    this.busqueda$
+      .pipe(
+        debounceTime(300),
+        map((term) => term.trim()),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.currentPage.set(1);
+        this.loadProductos();
+      });
 
-    return filtered;
-  });
+    this.loadProductos();
+  }
 
-  paginatedProductos = computed(() => {
-    const all = this.filteredProductos();
-    const page = this.currentPage();
-    const limit = this.itemsPerPage();
-    const start = (page - 1) * limit;
-    return all.slice(start, start + limit);
-  });
+  onSearchInput(term: string): void {
+    this.searchTerm.set(term);
+    this.busqueda$.next(term);
+  }
 
-  constructor() {
-    effect(() => {
-      this.mostrarArchivados();
-      this.loadProductos();
-    }, { allowSignalWrites: true });
+  onSortChange(order: SortOrderAdmin): void {
+    this.sortOrder.set(order);
+    this.currentPage.set(1);
+    this.loadProductos();
+  }
 
-    effect(() => {
-      console.log('🔍 Buscando:', this.searchTerm(), '| Orden:', this.sortOrder());
-      this.currentPage.set(1);
-    }, { allowSignalWrites: true });
+  toggleMostrarArchivados(): void {
+    this.mostrarArchivados.update((v) => !v);
+    this.currentPage.set(1);
+    this.loadProductos();
   }
 
   onPageChange(page: number): void {
     this.currentPage.set(page);
+    this.loadProductos();
+  }
+
+  onItemsPerPageChange(limit: number): void {
+    this.itemsPerPage.set(limit);
   }
 
   private loadProductos(): void {
-    this.isLoading.set(true);
-    this.productosService.getProductos(this.mostrarArchivados()).subscribe({
-      next: (productos) => {
-        this.productos.set(productos);
-        this.isLoading.set(false);
-      },
-      error: (error) => {
-        console.error('Error cargando productos:', error);
-        this.toast.error('Error al cargar los productos');
-        this.isLoading.set(false);
-      }
-    });
+    this.recargar$.next();
   }
 
   navigateToCreate(): void {
@@ -154,10 +191,7 @@ export class AdministrarProductosComponent {
       return;
     }
 
-    this.router.navigate([
-      '/admin/gestionar-variantes',
-      producto.id_producto
-    ]);
+    this.router.navigate(['/admin/gestionar-variantes', producto.id_producto]);
   }
 
   viewProducto(producto: Producto): void {
@@ -175,14 +209,14 @@ export class AdministrarProductosComponent {
         <p><strong>Categoría:</strong> ${this.getCategoriaNombre(producto)}</p>
         <p><strong>Stock:</strong> ${producto.stock !== null && producto.stock !== undefined ? producto.stock + ' unidades' : 'Sin stock definido'}</p>
         <p><strong>Tipo:</strong> ${producto.tipo || 'Por definir'}</p>
-        ${(producto.plantillaId || producto.plantilla) ? '<p><strong>Tiene variantes:</strong> Sí (' + (producto.cantidadVariantes || 0) + ')</p>' : ''}
+        ${producto.plantillaId || producto.plantilla ? '<p><strong>Tiene variantes:</strong> Sí (' + (producto.cantidadVariantes || 0) + ')</p>' : ''}
         ${producto.altura ? `<p><strong>Dimensiones:</strong> ${producto.altura}cm x ${producto.ancho}cm x ${producto.profundidad}cm</p>` : ''}
         ${producto.peso ? `<p><strong>Peso:</strong> ${producto.peso}kg</p>` : ''}
       </div>
     `,
       width: '600px',
       confirmButtonText: 'Cerrar',
-      confirmButtonColor: '#2E608C'
+      confirmButtonColor: '#2E608C',
     });
   }
 
@@ -203,17 +237,19 @@ export class AdministrarProductosComponent {
         this.isDuplicating.set(producto.id_producto!);
         this.overlayTitulo.set('Duplicando producto...');
         this.overlayMensajes.set(['Copiando producto...', 'Guardando copia...']);
-        this.productosService.duplicateProduct(producto.id_producto!).subscribe({
-          next: (response) => {
-            this.productos.update((prev) => [...prev, response]);
-            this.toast.success('Producto duplicado correctamente');
-            this.loadProductos();
-          },
-          error: (error) => {
-            console.error('Error duplicando producto:', error);
-            this.toast.error(error.error?.message || 'No se pudo duplicar el producto');
-          },
-        }).add(() => this.isDuplicating.set(null));
+        this.productosService
+          .duplicateProduct(producto.id_producto!)
+          .subscribe({
+            next: () => {
+              this.toast.success('Producto duplicado correctamente');
+              this.loadProductos();
+            },
+            error: (error) => {
+              console.error('Error duplicando producto:', error);
+              this.toast.error(error.error?.message || 'No se pudo duplicar el producto');
+            },
+          })
+          .add(() => this.isDuplicating.set(null));
       }
     });
   }
@@ -238,19 +274,25 @@ export class AdministrarProductosComponent {
         this.isArchiving.set(producto.id_producto!);
         this.overlayTitulo.set(`${nuevoEstado ? 'Archivando' : 'Desarchivando'} producto...`);
         this.overlayMensajes.set(['Actualizando estado...']);
-        this.productosService.archivarProducto(producto.id_producto!, nuevoEstado).subscribe({
-          next: () => {
-            this.toast.success(`Producto ${nuevoEstado ? 'archivado' : 'desarchivado'} correctamente`);
-            this.loadProductos();
-          },
-          error: (error) => {
-            console.error(`Error al ${accion} producto:`, error);
-            this.toast.error(error.error?.message || `No se pudo ${accion} el producto`);
-          },
-        }).add(() => this.isArchiving.set(null));
+        this.productosService
+          .archivarProducto(producto.id_producto!, nuevoEstado)
+          .subscribe({
+            next: () => {
+              this.toast.success(
+                `Producto ${nuevoEstado ? 'archivado' : 'desarchivado'} correctamente`
+              );
+              this.loadProductos();
+            },
+            error: (error) => {
+              console.error(`Error al ${accion} producto:`, error);
+              this.toast.error(error.error?.message || `No se pudo ${accion} el producto`);
+            },
+          })
+          .add(() => this.isArchiving.set(null));
       }
     });
   }
+
   formatPrice(price: number): string {
     return `$${price.toFixed(2)}`;
   }
@@ -287,31 +329,14 @@ export class AdministrarProductosComponent {
     return 'N/A';
   }
 
-  private getMarcaId(producto: Producto): number | undefined {
-    if (typeof producto.marca === 'object' && producto.marca.id_marca) {
-      return producto.marca.id_marca;
-    }
-    return producto.marca_id;
-  }
-
-  private getCategoriaId(producto: Producto): number | undefined {
-    if (typeof producto.categoria === 'object' && producto.categoria.id_categoria) {
-      return producto.categoria.id_categoria;
-    }
-    return producto.categoria_id;
-  }
-
   public getImagenUrl(producto: Producto): string {
     return producto.imagen_url || producto.imagen || '/assets/images/placeholder-product.png';
   }
 
   mostrarGuiaSimbolos(): void {
-    console.log('💡 Abriendo guía de símbolos...');
-    
-    // Crear el contenedor dinámico en base al template
     const container = document.createElement('div');
     const view = this.guiaSimbolosTemplate.createEmbeddedView(null);
-    view.rootNodes.forEach(node => container.appendChild(node));
+    view.rootNodes.forEach((node) => container.appendChild(node));
 
     Swal.fire({
       title: 'Guía de Símbolos',
@@ -321,11 +346,13 @@ export class AdministrarProductosComponent {
       buttonsStyling: false,
       customClass: {
         popup: 'rounded-[32px] p-6 border-none shadow-2xl mx-4',
-        title: 'font-display font-black text-xl text-text-primary uppercase tracking-tight text-left mb-0',
-        confirmButton: 'w-full py-5 mt-6 bg-brand-primary text-white font-black uppercase text-xs tracking-[0.2em] rounded-[24px] hover:bg-brand-primary-dark transition-all active:scale-95 shadow-xl shadow-brand-primary/20'
-      }
+        title:
+          'font-display font-black text-xl text-text-primary uppercase tracking-tight text-left mb-0',
+        confirmButton:
+          'w-full py-5 mt-6 bg-brand-primary text-white font-black uppercase text-xs tracking-[0.2em] rounded-[24px] hover:bg-brand-primary-dark transition-all active:scale-95 shadow-xl shadow-brand-primary/20',
+      },
     }).then(() => {
-      view.destroy(); // Evitar fugas de memoria
+      view.destroy();
     });
   }
 }

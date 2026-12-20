@@ -1,8 +1,10 @@
-import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, finalize, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { PaquetePublicado } from '@app/models/PaquetesInterfaces/PaquetePublicado';
 import { PaquetePublicadoService } from '@app/services/paquete/paquete-publicado.service';
 import { EstadoPaquetePublicado } from '@app/models/PaquetesInterfaces/EstadoPaquetePublicado';
@@ -36,13 +38,19 @@ export class AdministrarPublicacionesComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
+  private destroyRef = inject(DestroyRef);
+
+  private readonly recargar$ = new Subject<void>();
+  private readonly busqueda$ = new Subject<string>();
 
   paquetes = signal<PaquetePublicado[]>([]);
+  totalPaquetes = signal(0);
   loading = signal(true);
   error = signal<string | null>(null);
   searchTerm = signal('');
   estadoFiltro = signal<string>('todos');
   highlightedId = signal<number | null>(null);
+  highlightedPaquete = signal<PaquetePublicado | null>(null);
   currentPage = signal(1);
   itemsPerPage = signal(10);
   mostrarArchivadas = signal(false);
@@ -54,79 +62,141 @@ export class AdministrarPublicacionesComponent implements OnInit {
 
   readonly estadosFiltro = ['todos', 'activo', 'completo', 'confirmado', 'entregado', 'cancelado'];
 
-  filteredPaquetes = computed(() => {
-    const term = this.searchTerm().toLowerCase().trim();
-    const estado = this.estadoFiltro().toLowerCase();
-    return this.paquetes().filter(p => {
-      const matchTerm = !term ||
-        p.nombre?.toLowerCase().includes(term) ||
-        p.paqueteBase?.nombre?.toLowerCase().includes(term) ||
-        p.zona?.nombre?.toLowerCase().includes(term);
-      const matchEstado = estado === 'todos' ||
-        p.estado?.nombre?.toLowerCase().trim() === estado;
-      return matchTerm && matchEstado;
-    });
+  // Si el paquete destacado por ?highlight=ID no está en la página actual, lo fijamos arriba
+  paquetesVisibles = computed(() => {
+    const lista = this.paquetes();
+    const destacado = this.highlightedPaquete();
+    if (!destacado) return lista;
+    const yaEsta = lista.some(
+      (p) => p.id_paquete_publicado === destacado.id_paquete_publicado
+    );
+    return yaEsta ? lista : [destacado, ...lista];
   });
 
-  paginatedPaquetes = computed(() => {
-    const all = this.filteredPaquetes();
-    const page = this.currentPage();
-    const limit = this.itemsPerPage();
-    const start = (page - 1) * limit;
-    return all.slice(start, start + limit);
-  });
+  ngOnInit(): void {
+    this.recargar$
+      .pipe(
+        switchMap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          return this.paqueteService
+            .getPaquetesAdminPaginados(
+              this.currentPage(),
+              this.itemsPerPage(),
+              {
+                search: this.searchTerm().trim() || undefined,
+                estado: this.estadoFiltro() !== 'todos' ? this.estadoFiltro() : undefined,
+              },
+              this.mostrarArchivadas(),
+              true
+            )
+            .pipe(
+              map((res) => ({ ok: true as const, res })),
+              catchError(() => of({ ok: false as const }))
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((result) => {
+        this.loading.set(false);
+        if (!result.ok) {
+          this.error.set('No se pudieron cargar los paquetes publicados.');
+          return;
+        }
+        const { paquetes, total } = result.res;
+        const maxPage = Math.max(1, Math.ceil(total / this.itemsPerPage()));
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadPaquetes();
+          return;
+        }
+        this.paquetes.set(paquetes);
+        this.totalPaquetes.set(total);
+        this.verificarHighlightEnPagina();
+      });
 
-  constructor() {
-    effect(() => {
-      this.searchTerm();
-      this.estadoFiltro();
-      this.currentPage.set(1);
-    }, { allowSignalWrites: true });
+    this.busqueda$
+      .pipe(
+        debounceTime(300),
+        map((term) => term.trim()),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.currentPage.set(1);
+        this.loadPaquetes();
+      });
 
-    effect(() => {
-      this.mostrarArchivadas();
-      this.loadPaquetes();
-    }, { allowSignalWrites: true });
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const id = params.get('highlight');
+        const parsed = id ? Number(id) : null;
+        this.highlightedId.set(parsed && !isNaN(parsed) ? parsed : null);
+        if (!this.highlightedId()) {
+          this.highlightedPaquete.set(null);
+        } else {
+          this.verificarHighlightEnPagina();
+        }
+      });
+
+    this.loadPaquetes();
+  }
+
+  private verificarHighlightEnPagina(): void {
+    const id = this.highlightedId();
+    if (!id) {
+      this.highlightedPaquete.set(null);
+      return;
+    }
+    const enPagina = this.paquetes().find((p) => p.id_paquete_publicado === id);
+    if (enPagina) {
+      this.highlightedPaquete.set(null);
+      return;
+    }
+    if (this.highlightedPaquete()?.id_paquete_publicado === id) {
+      return;
+    }
+    this.paqueteService
+      .getPaqueteByIdAdmin(id)
+      .pipe(
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((paquete) => {
+        if (paquete && this.highlightedId() === id) {
+          this.highlightedPaquete.set(paquete);
+        }
+      });
+  }
+
+  clearHighlight(): void {
+    this.highlightedId.set(null);
+    this.highlightedPaquete.set(null);
   }
 
   onPageChange(page: number): void {
     this.currentPage.set(page);
+    this.loadPaquetes();
   }
 
-
-  ngOnInit() {
-    // queryParamMap emite sincrónicamente al suscribirse (BehaviorSubject)
-    // → siempre se ejecuta en ngOnInit antes de la siguiente línea
-    this.route.queryParamMap.subscribe(params => {
-      const id = params.get('highlight');
-      this.highlightedId.set(id ? Number(id) : null);
-    });
+  onItemsPerPageChange(limit: number): void {
+    this.itemsPerPage.set(limit);
   }
 
+  toggleMostrarArchivadas(): void {
+    this.mostrarArchivadas.update((v) => !v);
+    this.currentPage.set(1);
+    this.loadPaquetes();
+  }
 
-  loadPaquetes() {
-    this.loading.set(true);
-    this.error.set(null);
-    this.paqueteService.getAllPaquetes(this.mostrarArchivadas()).subscribe({
-      next: (data) => {
-        this.paquetes.set(data);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.error.set('No se pudieron cargar los paquetes publicados.');
-        this.loading.set(false);
-      }
-    });
+  loadPaquetes(): void {
+    this.recargar$.next();
   }
 
   // ── Acciones de la card ────────────────────────────────────────
 
   cerrarPaquete(paquete: PaquetePublicado) {
-    const faltan = (paquete.cant_productos || 0) - (paquete.cant_usuarios_registrados || 0);
-    faltan > 0
-      ? `<p class="text-error font-bold mt-2">⚠️ Atención: Faltan ${faltan} cupos para llenarlo.</p>`
-      : '<p class="text-success font-bold mt-2">¡El paquete está lleno!</p>';
-
     import('sweetalert2').then(({ default: Swal }) => {
       Swal.fire({
         title: '¿Confirmar compra con fabricante?',
@@ -138,23 +208,30 @@ export class AdministrarPublicacionesComponent implements OnInit {
         showCancelButton: true,
         confirmButtonText: 'Sí, confirmar compra',
         confirmButtonColor: 'var(--brand-secondary)',
-        cancelButtonText: 'Cancelar'
-      }).then(result => {
+        cancelButtonText: 'Cancelar',
+      }).then((result) => {
         if (!result.isConfirmed) return;
         this.isProcesando.set(true);
         this.overlayTitulo.set('Confirmando compra...');
-        this.overlayMensajes.set(['Confirmando compra con fabricante...', 'Notificando compradores...']);
-        this.paqueteService.confirmarCompra(paquete.id_paquete_publicado!).pipe(
-          finalize(() => this.isProcesando.set(false))
-        ).subscribe({
-          next: () => {
-            this.toast.success(`"${paquete.paqueteBase?.nombre}" confirmado con el fabricante`, 'Compra confirmada');
-            this.loadPaquetes();
-          },
-          error: () => {
-            this.toast.error('Error al confirmar la compra.', 'Error');
-          }
-        });
+        this.overlayMensajes.set([
+          'Confirmando compra con fabricante...',
+          'Notificando compradores...',
+        ]);
+        this.paqueteService
+          .confirmarCompra(paquete.id_paquete_publicado!)
+          .pipe(finalize(() => this.isProcesando.set(false)))
+          .subscribe({
+            next: () => {
+              this.toast.success(
+                `"${paquete.paqueteBase?.nombre}" confirmado con el fabricante`,
+                'Compra confirmada'
+              );
+              this.loadPaquetes();
+            },
+            error: () => {
+              this.toast.error('Error al confirmar la compra.', 'Error');
+            },
+          });
       });
     });
   }
@@ -171,7 +248,9 @@ export class AdministrarPublicacionesComponent implements OnInit {
     const overlayMsg = esEnergico
       ? ['Cancelando reservas...', 'Restituyendo stock...', 'Notificando compradores...']
       : ['Procesando reembolsos...', 'Enviando mails de reembolso...'];
-    const toastSubtitle = esEnergico ? 'Reservas canceladas y stock restituido' : 'Reembolso procesado';
+    const toastSubtitle = esEnergico
+      ? 'Reservas canceladas y stock restituido'
+      : 'Reembolso procesado';
 
     import('sweetalert2').then(({ default: Swal }) => {
       Swal.fire({
@@ -181,23 +260,24 @@ export class AdministrarPublicacionesComponent implements OnInit {
         showCancelButton: true,
         confirmButtonColor: 'var(--error)',
         confirmButtonText: confirmBtn,
-        cancelButtonText: 'No, volver'
-      }).then(result => {
+        cancelButtonText: 'No, volver',
+      }).then((result) => {
         if (!result.isConfirmed) return;
         this.isProcesando.set(true);
         this.overlayTitulo.set('Cancelando paquete...');
         this.overlayMensajes.set(overlayMsg);
-        this.paqueteService.cancelarPaquete(paquete.id_paquete_publicado!).pipe(
-          finalize(() => this.isProcesando.set(false))
-        ).subscribe({
-          next: (updated: PaquetePublicado) => {
-            this.toast.success(`"${paquete.paqueteBase?.nombre}" cancelado`, toastSubtitle);
-            this._actualizarPaqueteEnLista(updated);
-          },
-          error: () => {
-            this.toast.error('Error al intentar cancelar el paquete.', 'Error');
-          }
-        });
+        this.paqueteService
+          .cancelarPaquete(paquete.id_paquete_publicado!)
+          .pipe(finalize(() => this.isProcesando.set(false)))
+          .subscribe({
+            next: (updated: PaquetePublicado) => {
+              this.toast.success(`"${paquete.paqueteBase?.nombre}" cancelado`, toastSubtitle);
+              this._actualizarPaqueteEnLista(updated);
+            },
+            error: () => {
+              this.toast.error('Error al intentar cancelar el paquete.', 'Error');
+            },
+          });
       });
     });
   }
@@ -207,22 +287,30 @@ export class AdministrarPublicacionesComponent implements OnInit {
     this.isProcesando.set(true);
     this.overlayTitulo.set('Duplicando paquete...');
     this.overlayMensajes.set(['Copiando datos del paquete...', 'Replicando productos...']);
-    this.paqueteService.duplicarPaquete(paquete.id_paquete_publicado!).pipe(
-      finalize(() => this.isProcesando.set(false))
-    ).subscribe({
-      next: (nuevoPaquete) => {
-        this.toast.info('Duplicación creada. Revisá y completá los datos antes de guardar.', '¡Revisión requerida!');
-        this.router.navigate(['/admin/publicar-paquete'], { queryParams: { duplicadoId: nuevoPaquete.id_paquete_publicado } });
-      },
-      error: () => this.toast.error('Error al duplicar la publicación')
-    });
+    this.paqueteService
+      .duplicarPaquete(paquete.id_paquete_publicado!)
+      .pipe(finalize(() => this.isProcesando.set(false)))
+      .subscribe({
+        next: (nuevoPaquete) => {
+          this.toast.info(
+            'Duplicación creada. Revisá y completá los datos antes de guardar.',
+            '¡Revisión requerida!'
+          );
+          this.router.navigate(['/admin/publicar-paquete'], {
+            queryParams: { duplicadoId: nuevoPaquete.id_paquete_publicado },
+          });
+        },
+        error: () => this.toast.error('Error al duplicar la publicación'),
+      });
   }
 
   /** Notificar Compradores (Acción manual) */
   notificarCompradores(paquete: PaquetePublicado) {
     import('sweetalert2').then(({ default: Swal }) => {
       const nombrePaquete = paquete.paqueteBase?.nombre ?? 'este paquete';
-      const ultimaNotificacion = paquete.ultimaNotificacion ? new Date(paquete.ultimaNotificacion) : null;
+      const ultimaNotificacion = paquete.ultimaNotificacion
+        ? new Date(paquete.ultimaNotificacion)
+        : null;
       const avisoReenvio = ultimaNotificacion
         ? `
         <p style="color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; font-size:13px; margin-top:10px; text-align:left;">
@@ -244,34 +332,37 @@ export class AdministrarPublicacionesComponent implements OnInit {
         confirmButtonColor: 'var(--brand-secondary)',
         cancelButtonColor: 'var(--text-muted)',
         confirmButtonText: 'Sí, enviar',
-        cancelButtonText: 'Cancelar'
-      }).then(result => {
+        cancelButtonText: 'Cancelar',
+      }).then((result) => {
         if (!result.isConfirmed) return;
         this.isProcesando.set(true);
         this.overlayTitulo.set('Notificando compradores...');
         this.overlayMensajes.set(['Preparando notificaciones...', 'Enviando emails...']);
-        this.paqueteService.notificarCompradores(paquete.id_paquete_publicado!).pipe(
-          finalize(() => this.isProcesando.set(false))
-        ).subscribe({
-          next: (res) => {
-            if (res.notificados === 0) {
-              this.toast.info(
-                res.mensaje || 'No hay compradores activos para notificar.',
-                'Sin destinatarios'
+        this.paqueteService
+          .notificarCompradores(paquete.id_paquete_publicado!)
+          .pipe(finalize(() => this.isProcesando.set(false)))
+          .subscribe({
+            next: (res) => {
+              if (res.notificados === 0) {
+                this.toast.info(
+                  res.mensaje || 'No hay compradores activos para notificar.',
+                  'Sin destinatarios'
+                );
+                return;
+              }
+              this._actualizarPaqueteEnLista({ ...paquete, ultimaNotificacion: new Date() });
+              this.toast.success(
+                `Notificación enviada a ${res.notificados} comprador/es.`,
+                '¡Aviso enviado!'
               );
-              return;
-            }
-            this._actualizarPaqueteEnLista({ ...paquete, ultimaNotificacion: new Date() });
-            this.toast.success(
-              `Notificación enviada a ${res.notificados} comprador/es.`,
-              '¡Aviso enviado!'
-            );
-          },
-          error: (err) => this.toast.error(err?.error?.message ?? 'Error al enviar la notificación.', 'Error')
-        });
+            },
+            error: (err) =>
+              this.toast.error(err?.error?.message ?? 'Error al enviar la notificación.', 'Error'),
+          });
       });
     });
   }
+
   verDetalle(paquete: PaquetePublicado) {
     this.router.navigate(['/admin/administrar-publicacion', paquete.id_paquete_publicado]);
   }
@@ -288,22 +379,25 @@ export class AdministrarPublicacionesComponent implements OnInit {
         confirmButtonText: nuevoEstado ? 'Archivar' : 'Desarchivar',
         cancelButtonText: 'Cancelar',
         confirmButtonColor: 'var(--brand-secondary)',
-      }).then(result => {
+      }).then((result) => {
         if (!result.isConfirmed) return;
         this.isProcesando.set(true);
         this.overlayTitulo.set(`${nuevoEstado ? 'Archivando' : 'Desarchivando'} publicación...`);
         this.overlayMensajes.set(['Actualizando estado...']);
-        this.paqueteService.archivarPaquete(paquete.id_paquete_publicado!, nuevoEstado).pipe(
-          finalize(() => this.isProcesando.set(false))
-        ).subscribe({
-          next: () => {
-            this.toast.success(`"${paquete.paqueteBase?.nombre || paquete.nombre}" ${nuevoEstado ? 'archivado' : 'desarchivado'} con éxito`);
-            this.loadPaquetes();
-          },
-          error: () => {
-            this.toast.error(`Error al intentar ${accion} el paquete.`, 'Error');
-          }
-        });
+        this.paqueteService
+          .archivarPaquete(paquete.id_paquete_publicado!, nuevoEstado)
+          .pipe(finalize(() => this.isProcesando.set(false)))
+          .subscribe({
+            next: () => {
+              this.toast.success(
+                `"${paquete.paqueteBase?.nombre || paquete.nombre}" ${nuevoEstado ? 'archivado' : 'desarchivado'} con éxito`
+              );
+              this.loadPaquetes();
+            },
+            error: () => {
+              this.toast.error(`Error al intentar ${accion} el paquete.`, 'Error');
+            },
+          });
       });
     });
   }
@@ -313,13 +407,20 @@ export class AdministrarPublicacionesComponent implements OnInit {
   getEstadoClasses(estado?: EstadoPaquetePublicado): string {
     if (!estado) return 'bg-status-neutral-bg text-status-neutral-text border-transparent';
     switch (estado.nombre?.toLowerCase().trim()) {
-      case 'activo': return 'bg-status-active-bg text-status-active-text border-status-active-text/20';
-      case 'pendiente': return 'bg-status-pending-bg text-status-pending-text border-status-pending-text/20';
-      case 'en preparación': return 'bg-brand-primary-light text-brand-secondary border-focus';
-      case 'finalizado': return 'bg-status-active-bg text-secondary border-secondary/20';
-      case 'cancelado': return 'bg-error-light text-error border-error-light';
-      case 'eliminado': return 'bg-status-closed-bg text-status-closed-text border-transparent';
-      default: return 'bg-status-neutral-bg text-status-neutral-text border-transparent';
+      case 'activo':
+        return 'bg-status-active-bg text-status-active-text border-status-active-text/20';
+      case 'pendiente':
+        return 'bg-status-pending-bg text-status-pending-text border-status-pending-text/20';
+      case 'en preparación':
+        return 'bg-brand-primary-light text-brand-secondary border-focus';
+      case 'finalizado':
+        return 'bg-status-active-bg text-secondary border-secondary/20';
+      case 'cancelado':
+        return 'bg-error-light text-error border-error-light';
+      case 'eliminado':
+        return 'bg-status-closed-bg text-status-closed-text border-transparent';
+      default:
+        return 'bg-status-neutral-bg text-status-neutral-text border-transparent';
     }
   }
 
@@ -346,15 +447,24 @@ export class AdministrarPublicacionesComponent implements OnInit {
 
   formatFecha(fecha?: Date): string {
     if (!fecha) return 'N/A';
-    return new Date(fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return new Date(fecha).toLocaleDateString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
   }
 
   onSearch(event: Event) {
-    this.searchTerm.set((event.target as HTMLInputElement).value);
+    const val = (event.target as HTMLInputElement).value;
+    this.searchTerm.set(val);
+    this.busqueda$.next(val);
   }
 
   setEstadoFiltro(estado: string) {
+    if (this.estadoFiltro() === estado) return;
     this.estadoFiltro.set(estado);
+    this.currentPage.set(1);
+    this.loadPaquetes();
   }
 
   volver() {
@@ -364,17 +474,11 @@ export class AdministrarPublicacionesComponent implements OnInit {
   // ── Helpers internos ──────────────────────────────────────────
 
   private _actualizarPaqueteEnLista(updated: PaquetePublicado) {
-    this.paquetes.update(lista =>
-      lista.map(p => p.id_paquete_publicado === updated.id_paquete_publicado ? updated : p)
+    this.paquetes.update((lista) =>
+      lista.map((p) => (p.id_paquete_publicado === updated.id_paquete_publicado ? updated : p))
     );
-  }
-
-  private _mockearEstado(paquete: PaquetePublicado, nuevoEstado: string) {
-    this.paquetes.update(lista =>
-      lista.map(p => p.id_paquete_publicado === paquete.id_paquete_publicado
-        ? { ...p, estado: { ...p.estado, nombre: nuevoEstado, id_estado: p.estado?.id_estado ?? 0 } }
-        : p
-      )
-    );
+    if (this.highlightedPaquete()?.id_paquete_publicado === updated.id_paquete_publicado) {
+      this.highlightedPaquete.set(updated);
+    }
   }
 }

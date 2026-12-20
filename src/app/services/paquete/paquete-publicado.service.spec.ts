@@ -184,6 +184,44 @@ describe('PaquetePublicadoService', () => {
       expect(resultado?.total).toBe(0);
       expect(resultado?.paquetes).toEqual([]);
     });
+
+    it('envía search cuando se filtra por texto en getPaquetesPaginados', () => {
+      service.getPaquetesPaginados(1, 8, { search: '  yerba  ' }).subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${base}/paquetes-publicados`);
+      expect(req.request.params.get('search')).toBe('yerba');
+      req.flush([]);
+    });
+
+    it('getPaquetesAdminPaginados pega a /paquetes-publicados/admin con filtros y X-Total-Count', () => {
+      let resultado: { paquetes: PaquetePublicado[]; total: number } | undefined;
+      service
+        .getPaquetesAdminPaginados(2, 10, { search: 'combo', estado: 'Activo' }, true, true)
+        .subscribe((r) => (resultado = r));
+
+      const req = httpMock.expectOne((r) => r.url === `${base}/paquetes-publicados/admin`);
+      expect(req.request.params.get('page')).toBe('2');
+      expect(req.request.params.get('limit')).toBe('10');
+      expect(req.request.params.get('search')).toBe('combo');
+      expect(req.request.params.get('estado')).toBe('Activo');
+      expect(req.request.params.get('includeArchived')).toBe('true');
+      expect(req.request.params.get('incluirCerrados')).toBe('true');
+
+      req.flush([{ id_paquete_publicado: 9 } as PaquetePublicado], {
+        headers: { 'X-Total-Count': '42' },
+      });
+
+      expect(resultado?.total).toBe(42);
+      expect(resultado?.paquetes.length).toBe(1);
+    });
+
+    it('getPaqueteByIdAdmin pega a /paquetes-publicados/admin/:id', () => {
+      service.getPaqueteByIdAdmin(15).subscribe();
+
+      const req = httpMock.expectOne(`${base}/paquetes-publicados/admin/15`);
+      expect(req.request.method).toBe('GET');
+      req.flush({ id_paquete_publicado: 15 });
+    });
   });
 
   describe('filtros de admin', () => {

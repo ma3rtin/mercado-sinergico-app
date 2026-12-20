@@ -83,7 +83,7 @@
       <div class="mb-4">
         <h3 class="text-sm font-bold text-gray-900 mb-3 px-2 flex items-center gap-2">
           <app-icon name="Box" class="w-6 h-6 text-primary" size="24" />
-          Productos ({{ resultados().productos.length }})
+          Productos ({{ resultados().totalProductos }})
         </h3>
         <div class="space-y-1">
           @for (producto of productosSlices(); track producto.id_producto) {
@@ -119,7 +119,7 @@
       <div>
         <h3 class="text-sm font-bold text-gray-900 mb-3 px-2 flex items-center gap-2">
           <app-icon name="Package" class="w-6 h-6 text-primary" size="24" />
-          Paquetes ({{ resultados().paquetes.length }})
+          Paquetes ({{ resultados().totalPaquetes }})
         </h3>
         <div class="space-y-1">
           @for (paquete of paquetesSlices(); track paquete.id_paquete_publicado) {
@@ -157,9 +157,15 @@
       <!-- Barra de progreso/estado flotante (Desktop) -->
       @if (hayResultados()) {
       <div class="sticky bottom-0 left-0 right-0 py-3 text-center text-xs font-semibold text-gray-500 border-t border-gray-100 bg-white/90 backdrop-blur-md shadow-inner flex items-center justify-center gap-1 z-20">
-        @if (totalMostrados() < totalResultados()) {
-          <app-icon name="Info" size="14" class="text-primary animate-pulse" />
-          <span>Mostrando {{ totalMostrados() }} de {{ totalResultados() }} resultados (desplazá para ver más)</span>
+        @if (resultados().cargandoMas) {
+          <app-icon name="Loader" size="14" class="text-primary animate-spin" />
+          <span>Cargando más resultados...</span>
+        } @else if (totalMostrados() < totalResultados()) {
+          <button type="button" (click)="cargarMasResultados(); $event.stopPropagation()"
+            class="inline-flex items-center gap-1.5 text-primary hover:underline cursor-pointer">
+            <app-icon name="Info" size="14" class="text-primary" />
+            <span>Mostrando {{ totalMostrados() }} de {{ totalResultados() }} resultados — Cargar más</span>
+          </button>
         } @else {
           <app-icon name="Check" size="14" class="text-success" />
           <span>Mostrando todos los {{ totalResultados() }} resultados</span>
@@ -270,7 +276,7 @@
         <div class="mb-6">
           <h3 class="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
             <app-icon name="Box" class=" text-primary" size="24" />
-            Productos ({{ resultados().productos.length }})
+            Productos ({{ resultados().totalProductos }})
           </h3>
           <div class="space-y-2">
             @for (producto of productosSlices(); track producto.id_producto) {
@@ -304,7 +310,7 @@
         <div>
           <h3 class="text-sm font-bold text-gray-900 mb-3 flex items-center gap-2">
             <app-icon name="Package" class=" text-primary" size="24" />
-            Paquetes ({{ resultados().paquetes.length }})
+            Paquetes ({{ resultados().totalPaquetes }})
           </h3>
           <div class="space-y-2">
             @for (paquete of paquetesSlices(); track paquete.id_paquete_publicado) {
@@ -339,9 +345,15 @@
         <!-- Barra de progreso/estado flotante (Mobile) -->
         @if (hayResultados()) {
         <div class="sticky bottom-0 left-0 right-0 py-3 text-center text-xs font-semibold text-gray-500 border-t border-gray-100 bg-white/90 backdrop-blur-md shadow-inner flex items-center justify-center gap-1 z-20 mt-4">
-          @if (totalMostrados() < totalResultados()) {
-            <app-icon name="Info" size="14" class="text-primary animate-pulse" />
-            <span>Mostrando {{ totalMostrados() }} de {{ totalResultados() }} resultados (desplazá para ver más)</span>
+          @if (resultados().cargandoMas) {
+            <app-icon name="Loader" size="14" class="text-primary animate-spin" />
+            <span>Cargando más resultados...</span>
+          } @else if (totalMostrados() < totalResultados()) {
+            <button type="button" (click)="cargarMasResultados(); $event.stopPropagation()"
+              class="inline-flex items-center gap-1.5 text-primary hover:underline cursor-pointer">
+              <app-icon name="Info" size="14" class="text-primary" />
+              <span>Mostrando {{ totalMostrados() }} de {{ totalResultados() }} resultados — Cargar más</span>
+            </button>
           } @else {
             <app-icon name="Check" size="14" class="text-success" />
             <span>Mostrando todos los {{ totalResultados() }} resultados</span>

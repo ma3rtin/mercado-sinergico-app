@@ -99,4 +99,17 @@ describe('ProductosService — contrato con la API', () => {
     expect(productos[0].id_producto).toBe(5);
     expect(productos[0].imagen_url).toBe('foto.jpg');
   });
+
+  it('reenvía name (search) y tipo en getProductosPaginados', () => {
+    service
+      .getProductosPaginados(1, 10, { search: '  mate  ', tipo: 'ENERGICO', ordenamiento: 'a-z' }, true)
+      .subscribe();
+
+    const req = httpMock.expectOne(r => r.url === `${environment.apiUrl}/productos`);
+    expect(req.request.params.get('name')).toBe('mate');
+    expect(req.request.params.get('tipo')).toBe('ENERGICO');
+    expect(req.request.params.get('orden')).toBe('a-z');
+    expect(req.request.params.get('includeArchived')).toBe('true');
+    req.flush([], { headers: { 'X-Total-Count': '0' } });
+  });
 });

@@ -179,43 +179,43 @@
               <app-icon name="search" size="16"
                 class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted mt-[1px] pointer-events-none" />
               <input type="text" placeholder="Buscar por nombre, email o N° pedido..." [value]="busquedaPedido()"
-                (input)="busquedaPedido.set($any($event.target).value)"
+                (input)="onBusquedaPedidoChange($any($event.target).value)"
                 class="w-full pl-9 pr-4 py-2 text-sm bg-bg-surface border border-border-default rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary transition-all" />
             </div>
             <div class="flex gap-1.5 flex-wrap">
-              <button (click)="filtrEstadoPedido.set(null)"
+              <button (click)="setEstadoPedidoFiltro(null)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === null ? 'bg-brand-primary text-text-on-dark border-brand-primary' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Todos
               </button>
-              <button (click)="filtrEstadoPedido.set(1)"
+              <button (click)="setEstadoPedidoFiltro(1)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 1 ? 'bg-status-pending-bg text-status-pending-text border-status-pending-text/30' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Pendiente
               </button>
-              <button (click)="filtrEstadoPedido.set(2)"
+              <button (click)="setEstadoPedidoFiltro(2)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 2 ? 'bg-status-active-bg text-status-active-text border-status-active-text/30' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Pagado
               </button>
-              <button (click)="filtrEstadoPedido.set(3)"
+              <button (click)="setEstadoPedidoFiltro(3)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 3 ? 'bg-status-neutral-bg text-text-secondary border-border-default' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Reembolsado
               </button>
-              <button (click)="filtrEstadoPedido.set(4)"
+              <button (click)="setEstadoPedidoFiltro(4)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 4 ? 'bg-brand-primary-light text-brand-secondary border-brand-primary/30' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 En prep.
               </button>
-              <button (click)="filtrEstadoPedido.set(5)"
+              <button (click)="setEstadoPedidoFiltro(5)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 5 ? 'bg-brand-primary/20 text-brand-primary-hover border-brand-primary/30' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 En camino
               </button>
-              <button (click)="filtrEstadoPedido.set(6)"
+              <button (click)="setEstadoPedidoFiltro(6)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 6 ? 'bg-success-light text-success border-success/30' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Recibido
               </button>
-              <button (click)="filtrEstadoPedido.set(7)"
+              <button (click)="setEstadoPedidoFiltro(7)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 7 ? 'bg-amber-100 text-amber-800 border-amber-300' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Reservado
               </button>
-              <button (click)="filtrEstadoPedido.set(8)"
+              <button (click)="setEstadoPedidoFiltro(8)"
                 [class]="'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ' + (filtrEstadoPedido() === 8 ? 'bg-error-light text-error border-error-light' : 'bg-bg-surface text-text-secondary border-border-default hover:bg-bg-app')">
                 Cancelado
               </button>
@@ -232,7 +232,7 @@
           <div class="text-center py-10">
             <app-icon name="search" size="36" class="text-text-muted mx-auto mb-3 mt-[2px]" />
             <p class="text-text-muted text-sm">No se encontraron pedidos con ese criterio</p>
-            <button (click)="busquedaPedido.set(''); filtrEstadoPedido.set(null)"
+            <button (click)="limpiarFiltrosPedidos()"
               class="mt-3 text-xs text-brand-primary hover:underline">Limpiar filtros</button>
           </div>
           } @else {
@@ -250,7 +250,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-border-default">
-                @for (pedido of pedidosFiltrados(); track pedido.id_pedido) {
+                @for (pedido of pedidosPaginados(); track pedido.id_pedido) {
                 <tr class="hover:bg-bg-app/70 transition-colors">
                   <td class="px-5 py-3.5 text-text-muted text-xs">#{{ pedido.id_pedido }}</td>
                   <td class="px-5 py-3.5 font-medium text-text-primary">{{ pedido.usuario?.nombre || '–' }}</td>
@@ -272,6 +272,17 @@
                 }
               </tbody>
             </table>
+          </div>
+          <div class="px-5">
+            <app-pagination
+              [totalItems]="pedidosFiltrados().length"
+              [itemsPerPage]="itemsPorPaginaPedidos()"
+              [currentPage]="paginaActualPedidos()"
+              [showItemsPerPage]="true"
+              [itemsPerPageOptions]="[10, 20, 50]"
+              [scrollOnChange]="false"
+              (pageChange)="onPaginaPedidosChange($event)"
+              (itemsPerPageChange)="onItemsPorPaginaPedidosChange($event)" />
           </div>
           }
         </div>

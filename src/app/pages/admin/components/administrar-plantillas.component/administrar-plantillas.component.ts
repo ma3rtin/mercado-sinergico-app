@@ -9,18 +9,29 @@ import { ToastService } from '@app/services/toast/toast.service';
 import { BackButtonComponent } from '@app/shared/back-button/back-button';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
+import { PaginationComponent } from '@app/shared/paginacion/paginacion';
 
 @Component({
   selector: 'app-administrar-plantillas',
   templateUrl: './administrar-plantillas.component.html',
   styleUrls: ['./administrar-plantillas.component.css'],
-  imports: [CrearPlantillaModalComponent, ButtonComponent, IconComponent, BackButtonComponent, LoaderComponent, LoadingOverlay],
+  imports: [
+    CrearPlantillaModalComponent,
+    ButtonComponent,
+    IconComponent,
+    BackButtonComponent,
+    LoaderComponent,
+    LoadingOverlay,
+    PaginationComponent,
+  ],
 })
 export class AdministrarPlantillasComponent implements OnInit {
   plantillas = signal<Plantilla[]>([]);
   loading = signal<boolean>(true);
   searchTerm = signal('');
   sortOrder = signal<'asc' | 'desc'>('asc');
+  currentPage = signal(1);
+  itemsPerPage = signal(12);
   isCreateModalOpen = signal(false);
   plantillaToEdit = signal<Plantilla | undefined>(undefined);
   isProcesando = signal(false);
@@ -31,20 +42,53 @@ export class AdministrarPlantillasComponent implements OnInit {
   private toast = inject(ToastService);
 
   filteredPlantillas = computed(() => {
-    const term = this.searchTerm().toLowerCase();
+    const term = this.searchTerm().toLowerCase().trim();
     const order = this.sortOrder();
     const all = this.plantillas();
 
-    let filtered = all.filter(p => p.nombre.toLowerCase().includes(term));
+    const filtered = term
+      ? all.filter((p) => p.nombre.toLowerCase().includes(term))
+      : [...all];
 
-    filtered = filtered.sort((a, b) =>
+    return filtered.sort((a, b) =>
       order === 'asc'
         ? a.nombre.localeCompare(b.nombre)
         : b.nombre.localeCompare(a.nombre)
     );
-
-    return filtered;
   });
+
+  paginatedPlantillas = computed(() => {
+    const all = this.filteredPlantillas();
+    const page = this.currentPage();
+    const limit = this.itemsPerPage();
+    const start = (page - 1) * limit;
+    return all.slice(start, start + limit);
+  });
+
+  onSearchInput(term: string): void {
+    this.searchTerm.set(term);
+    this.currentPage.set(1);
+  }
+
+  onSortChange(order: 'asc' | 'desc'): void {
+    this.sortOrder.set(order);
+    this.currentPage.set(1);
+  }
+
+  onPageChange(page: number): void {
+    this.currentPage.set(page);
+  }
+
+  onItemsPerPageChange(limit: number): void {
+    this.itemsPerPage.set(limit);
+  }
+
+  private ajustarPaginaActual(): void {
+    const maxPage = Math.max(1, Math.ceil(this.filteredPlantillas().length / this.itemsPerPage()));
+    if (this.currentPage() > maxPage) {
+      this.currentPage.set(maxPage);
+    }
+  }
 
   ngOnInit(): void {
     this.loading.set(true);
@@ -151,6 +195,7 @@ export class AdministrarPlantillasComponent implements OnInit {
             this.plantillas.update(prev =>
               prev.filter(p => p.id !== plantilla.id)
             );
+            this.ajustarPaginaActual();
             this.toast.success('Plantilla eliminada correctamente');
           },
           error: (err) => {

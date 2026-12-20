@@ -116,6 +116,13 @@ export class GestionEnviosComponent implements OnInit {
     this.paqueteService.getPaqueteById(id).subscribe({
       next: (data) => {
         this.paquete.set(data);
+        const maxPage = Math.max(
+          1,
+          Math.ceil(this.pedidosFiltrados().length / this.itemsPerPage())
+        );
+        if (this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+        }
         this.loading.set(false);
       },
       error: () => {
