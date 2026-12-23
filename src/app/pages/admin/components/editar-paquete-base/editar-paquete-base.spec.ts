@@ -251,69 +251,58 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
 
   it('guarda sin los incompatibles si se confirma', async () => {
     vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: true } as never);
-    const agregarProductos = vi.fn(() => of({} as PaqueteBase));
+    const updatePaquete = vi.fn(() => of({} as PaqueteBase));
 
     const component = montar({
       getPaquetes: () => of([paquete]),
       getProductosByPaqueteBase: () => of([producto, incompatible]),
-      agregarProductos,
-      updatePaquete: vi.fn(() => of({} as PaqueteBase)),
+      updatePaquete,
     } as Partial<PaqueteBaseService>);
 
     component.guardar();
     await new Promise(r => setTimeout(r, 0));
 
-    expect(agregarProductos).toHaveBeenCalledWith(7, [10]);
+    expect(updatePaquete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id_paquete_base: 7,
+        tipo: TipoPaquete.SINERGICO,
+        productos: [10],
+      })
+    );
     expect(navigate).toHaveBeenCalledWith(['/admin/administrar-paquetes']);
   });
 
-  it('sincroniza los productos antes de actualizar el paquete', () => {
-    const orden: string[] = [];
+  it('envía datos y productos en una sola llamada atómica (permite cambiar de tipo y agregar productos del tipo nuevo)', () => {
+    const updatePaquete = vi.fn(() => of({} as PaqueteBase));
+    const agregarProductos = vi.fn(() => of({} as PaqueteBase));
     const component = montar({
       getPaquetes: () => of([paquete]),
       getProductosByPaqueteBase: () => of([]),
-      agregarProductos: vi.fn(() => {
-        orden.push('agregarProductos');
-        return of({} as PaqueteBase);
-      }),
-      updatePaquete: vi.fn(() => {
-        orden.push('updatePaquete');
-        return of({} as PaqueteBase);
-      }),
+      agregarProductos,
+      updatePaquete,
     } as Partial<PaqueteBaseService>);
-    component.productosSeleccionados.set([producto]);
+
+    component.onTipoPaqueteChange(TipoPaquete.ENERGICO);
+    component.productosSeleccionados.set([incompatible]);
 
     component.guardar();
 
-    expect(orden).toEqual(['agregarProductos', 'updatePaquete']);
+    expect(agregarProductos).not.toHaveBeenCalled();
+    expect(updatePaquete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id_paquete_base: 7,
+        tipo: TipoPaquete.ENERGICO,
+        productos: [11],
+      })
+    );
     expect(toast.success).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/admin/administrar-paquetes']);
   });
 
-  it('no intenta actualizar el paquete si falla la sincronización de productos', () => {
-    const updatePaquete = vi.fn(() => of({} as PaqueteBase));
+  it('muestra error y restablece el estado guardando si falla la actualización', () => {
     const component = montar({
       getPaquetes: () => of([paquete]),
       getProductosByPaqueteBase: () => of([]),
-      agregarProductos: () => throwError(() => ({ error: { message: 'incompatibles' } })),
-      updatePaquete,
-    } as Partial<PaqueteBaseService>);
-    component.productosSeleccionados.set([producto]);
-
-    component.guardar();
-
-    expect(updatePaquete).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(
-      'No pudimos actualizar la lista de productos del paquete. Verificá que no haya productos incompatibles.'
-    );
-    expect(component.guardando()).toBe(false);
-  });
-
-  it('muestra el toast del paso update si falla la actualización del paquete', () => {
-    const component = montar({
-      getPaquetes: () => of([paquete]),
-      getProductosByPaqueteBase: () => of([]),
-      agregarProductos: () => of({} as PaqueteBase),
       updatePaquete: () => throwError(() => new Error('500')),
     } as Partial<PaqueteBaseService>);
     component.productosSeleccionados.set([producto]);
@@ -321,7 +310,7 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
     component.guardar();
 
     expect(toast.error).toHaveBeenCalledWith(
-      'Actualizamos los productos, pero no pudimos guardar los datos del paquete. Revisá los campos e intentá de nuevo.'
+      'No pudimos guardar los cambios del paquete. Verificá los datos y la compatibilidad de los productos.'
     );
     expect(component.guardando()).toBe(false);
   });
