@@ -5,10 +5,10 @@ import { provideRouter } from '@angular/router';
 import { provideIcons } from '@ng-icons/core';
 import { featherArrowLeft, featherPlus, featherSearch, featherX } from '@ng-icons/feather-icons';
 import { Subject, of } from 'rxjs';
+import { vi } from 'vitest';
 
 import { PublicarPaqueteComponent } from './publicar-paquete';
 import { PaqueteBaseService } from '@app/services/paquete/paquete-base.service';
-import { ZonaService } from '@app/services/zona/zona.service';
 import { PaquetePublicadoService } from '@app/services/paquete/paquete-publicado.service';
 import { ToastService } from '@app/services/toast/toast.service';
 
@@ -26,12 +26,13 @@ const publicacionMock = {
 function setup(id: string | null) {
   const getPaquetesSubject = new Subject<typeof paquetesBaseMock>();
   const getPaqueteByIdSubject = new Subject<typeof publicacionMock>();
+  const createPaquete = vi.fn().mockReturnValue(of({ id_paquete_publicado: 99 }));
 
   TestBed.configureTestingModule({
     imports: [PublicarPaqueteComponent],
     schemas: [NO_ERRORS_SCHEMA],
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: '**', children: [] }]),
       provideIcons({ featherArrowLeft, featherPlus, featherSearch, featherX }),
       {
         provide: ActivatedRoute,
@@ -41,10 +42,12 @@ function setup(id: string | null) {
         },
       },
       { provide: PaqueteBaseService, useValue: { getPaquetes: () => getPaquetesSubject.asObservable() } },
-      { provide: ZonaService, useValue: { getZonas: () => of([]) } },
       {
         provide: PaquetePublicadoService,
-        useValue: { getPaqueteById: () => getPaqueteByIdSubject.asObservable() },
+        useValue: {
+          getPaqueteById: () => getPaqueteByIdSubject.asObservable(),
+          createPaquete,
+        },
       },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } },
     ],
@@ -54,7 +57,7 @@ function setup(id: string | null) {
   const component = fixture.componentInstance;
   fixture.detectChanges();
 
-  return { fixture, component, getPaquetesSubject, getPaqueteByIdSubject };
+  return { fixture, component, getPaquetesSubject, getPaqueteByIdSubject, createPaquete };
 }
 
 describe('PublicarPaqueteComponent — carrera entre carga de edición y autocompletado', () => {
@@ -116,5 +119,22 @@ describe('PublicarPaqueteComponent — carrera entre carga de edición y autocom
     component.seleccionarPaquete(paquetesBaseMock[0]);
 
     expect(component.nombre()).toBe('Paquete Base Genérico');
+  });
+
+  it('publica un paquete sin exigir ni enviar zonaId en el payload', () => {
+    const { component, getPaquetesSubject, createPaquete } = setup(null);
+    getPaquetesSubject.next(paquetesBaseMock);
+    getPaquetesSubject.complete();
+
+    component.seleccionarPaquete(paquetesBaseMock[0]);
+    component.nombre.set('Ronda Sin Zona');
+    component.fechaInicio.set('2026-12-20');
+    component.fechaFin.set('2026-12-30');
+    component.publicarPaquete();
+
+    expect(createPaquete).toHaveBeenCalledTimes(1);
+    const payload = createPaquete.mock.calls[0][0];
+    expect(payload.nombre).toBe('Ronda Sin Zona');
+    expect(payload).not.toHaveProperty('zonaId');
   });
 });

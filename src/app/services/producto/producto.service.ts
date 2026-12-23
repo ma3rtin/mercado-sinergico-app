@@ -50,9 +50,6 @@ export class ProductosService extends ApiService {
       if (filtros.marcas && filtros.marcas.length > 0) {
         params.marcas = filtros.marcas.join(',');
       }
-      if (filtros.zonas && filtros.zonas.length > 0) {
-        params.zonas = filtros.zonas.join(',');
-      }
       if (filtros.rangoPrecio) {
         if (filtros.rangoPrecio.min !== null && filtros.rangoPrecio.min !== undefined) {
           params.precioMin = filtros.rangoPrecio.min.toString();

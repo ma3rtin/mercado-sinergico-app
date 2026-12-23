@@ -110,12 +110,11 @@ describe('PaquetePublicadoService', () => {
       req.flush([]);
     });
 
-    it('serializa los filtros de array separados por coma', () => {
+    it('serializa los filtros de array separados por coma sin enviar zonas', () => {
       service
         .getPaquetesPaginados(1, 12, {
           categorias: [1, 2],
           marcas: [3],
-          zonas: [4, 5],
           tiposPaquete: ['SINERGICO'],
           estados: ['por-cerrar'],
           ordenamiento: 'mas-participantes',
@@ -127,7 +126,7 @@ describe('PaquetePublicadoService', () => {
       );
       expect(req.request.params.get('categorias')).toBe('1,2');
       expect(req.request.params.get('marcas')).toBe('3');
-      expect(req.request.params.get('zonas')).toBe('4,5');
+      expect(req.request.params.has('zonas')).toBe(false);
       expect(req.request.params.get('tiposPaquete')).toBe('SINERGICO');
       expect(req.request.params.get('estados')).toBe('por-cerrar');
       expect(req.request.params.get('orden')).toBe('mas-participantes');
@@ -136,7 +135,7 @@ describe('PaquetePublicadoService', () => {
 
     it('omite los filtros vacíos', () => {
       service
-        .getPaquetesPaginados(1, 12, { categorias: [], marcas: [], zonas: [] })
+        .getPaquetesPaginados(1, 12, { categorias: [], marcas: [] })
         .subscribe();
 
       const req = httpMock.expectOne(
