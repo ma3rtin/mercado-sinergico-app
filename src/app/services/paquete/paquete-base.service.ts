@@ -22,9 +22,10 @@ export class PaqueteBaseService extends ApiService {
   }
 
   updatePaquete(paquete: PaqueteBaseUpdatePayload): Observable<PaqueteBase> {
+    const { id_paquete_base, ...body } = paquete;
     return this.put<PaqueteBase>(
-      `paquetes-base/${paquete.id_paquete_base}`,
-      paquete
+      `paquetes-base/${id_paquete_base}`,
+      body
     ).pipe(
       timeout(60000),
       map((response) => response),
