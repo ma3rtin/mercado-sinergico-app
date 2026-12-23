@@ -36,9 +36,6 @@ export class PaquetePublicadoService extends ApiService {
             if (filtros.marcas && filtros.marcas.length > 0) {
                 params.marcas = filtros.marcas.join(',');
             }
-            if (filtros.zonas && filtros.zonas.length > 0) {
-                params.zonas = filtros.zonas.join(',');
-            }
             if (filtros.tiposPaquete && filtros.tiposPaquete.length > 0) {
                 params.tiposPaquete = filtros.tiposPaquete.join(',');
             }

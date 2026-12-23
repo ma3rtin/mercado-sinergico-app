@@ -11,7 +11,6 @@ describe('ProductosService — parámetro de ordenamiento', () => {
   const filtrosVacios = {
     categorias: [],
     marcas: [],
-    zonas: [],
     tiposPaquete: [],
     estados: [],
     ordenamiento: '',
@@ -36,17 +35,18 @@ describe('ProductosService — parámetro de ordenamiento', () => {
     req.flush([], { headers: { 'X-Total-Count': '0' } });
   });
 
-  it('combina orden con el resto de los filtros', () => {
+  it('combina orden con el resto de los filtros sin enviar zonas', () => {
     service.getProductosPaginados(2, 12, {
       ...filtrosVacios,
-      zonas: [7],
+      categorias: [7],
       ordenamiento: 'precio-asc',
       rangoPrecio: { min: 100, max: 500 },
     }).subscribe();
 
     const req = httpMock.expectOne(r => r.url === `${environment.apiUrl}/productos`);
     expect(req.request.params.get('orden')).toBe('precio-asc');
-    expect(req.request.params.get('zonas')).toBe('7');
+    expect(req.request.params.get('categorias')).toBe('7');
+    expect(req.request.params.has('zonas')).toBe(false);
     expect(req.request.params.get('precioMin')).toBe('100');
     expect(req.request.params.get('precioMax')).toBe('500');
     expect(req.request.params.get('page')).toBe('2');
