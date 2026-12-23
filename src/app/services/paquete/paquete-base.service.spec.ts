@@ -53,6 +53,17 @@ describe('PaqueteBaseService', () => {
     req.flush({});
   });
 
+  // El back rechaza con 400 cualquier campo que su DTO no declare, el id incluido.
+  it('should send the id only in the URL when updating a paquete', () => {
+    const datos = { nombre: 'Pack', descripcion: 'Desc', imagen_url: '', categoria_id: 4, productos: [1, 2] };
+    service.updatePaquete({ id_paquete_base: 7, ...datos }).subscribe();
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/paquetes-base/7`);
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual(datos);
+    req.flush({});
+  });
+
   it('should call agregarProductos with correct endpoint and payload in body', () => {
     service.agregarProductos(5, [1, 2, 3]).subscribe();
 

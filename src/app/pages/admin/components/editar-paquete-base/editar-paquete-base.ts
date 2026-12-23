@@ -9,8 +9,6 @@ import {
   inject,
   computed,
 } from '@angular/core';
-import { throwError } from 'rxjs';
-import { switchMap, catchError } from 'rxjs/operators';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 
@@ -302,6 +300,10 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
   private guardarPaquete(id: number): void {
     this.guardando.set(true);
 
+    const productosIds = this.productosSeleccionados()
+      .map(p => p.id_producto)
+      .filter((pid): pid is number => pid !== undefined);
+
     const paqueteActualizado = {
       id_paquete_base: id,
       nombre: this.nombre(),
@@ -310,41 +312,18 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
       categoria_id: this.categoriaSeleccionada()!,
       marcaId: this.marcaSeleccionada()!,
       tipo: this.tipoPaquete(),
+      productos: productosIds,
     };
 
-    const productosIds = this.productosSeleccionados()
-      .map(p => p.id_producto)
-      .filter((pid): pid is number => pid !== undefined);
-
-    // Los productos van primero: el back valida el tipo del paquete contra los
-    // productos ya vinculados, así que actualizar los datos antes deja el update
-    // rebotando contra la lista vieja.
-    this.baseService.agregarProductos(id, productosIds).pipe(
-      catchError(err => throwError(() => ({ paso: 'productos' as const, err }))),
-      switchMap(() =>
-        this.baseService.updatePaquete(paqueteActualizado).pipe(
-          catchError(err => throwError(() => ({ paso: 'update' as const, err })))
-        )
-      )
-    ).subscribe({
+    this.baseService.updatePaquete(paqueteActualizado).subscribe({
       next: () => {
         this.productosQuitadosPorTipo.set([]);
         this.toast.success('Paquete y productos actualizados. Los cambios ya se reflejan en la publicación activa.');
         this.router.navigate(['/admin/administrar-paquetes']);
       },
-      error: ({ paso, err }: { paso: 'productos' | 'update'; err: unknown }) => {
-        const esUpdate = paso === 'update';
-        console.error(
-          esUpdate
-            ? '❌ Error al actualizar datos del paquete:'
-            : '❌ Error al sincronizar productos del paquete:',
-          err
-        );
-        this.toast.error(
-          esUpdate
-            ? 'Actualizamos los productos, pero no pudimos guardar los datos del paquete. Revisá los campos e intentá de nuevo.'
-            : 'No pudimos actualizar la lista de productos del paquete. Verificá que no haya productos incompatibles.'
-        );
+      error: (err: unknown) => {
+        console.error('❌ Error al actualizar el paquete:', err);
+        this.toast.error('No pudimos guardar los cambios del paquete. Verificá los datos y la compatibilidad de los productos.');
         this.guardando.set(false);
       }
     });
