@@ -18,7 +18,12 @@
             "assets": [
               "src/favicon.ico",
               "src/assets",
-              "src/manifest.webmanifest"
+              "src/manifest.webmanifest",
+              {
+                "glob": "staticwebapp.config.json",
+                "input": ".",
+                "output": "."
+              }
             ],
             "styles": [
               "src/styles.css",
