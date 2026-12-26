@@ -134,4 +134,48 @@ describe('MisPedidosComponent', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
   });
+
+  describe('escape HTML en confirmaciones (T-017.2)', () => {
+    it('escapa etiquetas HTML en el nombre del producto al confirmar eliminación del último ítem', () => {
+      const fireSpy = vi
+        .spyOn(Swal, 'fire')
+        .mockResolvedValue({ isConfirmed: false } as any);
+
+      const productoMalicioso = {
+        id_detalle: 1,
+        nombre: '<img src=x onerror="alert(1)">',
+      } as any;
+      const pedidoConUnProducto = {
+        id_pedido: 10,
+        productosSeleccionados: [productoMalicioso],
+        paquetePublicado: { id_paquete_publicado: 3, tipo: TipoPaquete.SINERGICO },
+      } as any;
+
+      component.eliminarProducto(pedidoConUnProducto, productoMalicioso);
+
+      const call = fireSpy.mock.calls[0][0] as { html?: string };
+      expect(call.html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+      expect(call.html).not.toContain('<img');
+    });
+
+    it('escapa etiquetas HTML en el nombre del paquete al solicitar reembolso o cancelar reserva', () => {
+      const fireSpy = vi
+        .spyOn(Swal, 'fire')
+        .mockResolvedValue({ isConfirmed: false } as any);
+
+      const pedidoMalicioso = {
+        id_pedido: 11,
+        paquetePublicado: {
+          tipo: TipoPaquete.SINERGICO,
+          paqueteBase: { nombre: '<script>alert("xss")</script>' },
+        },
+      } as any;
+
+      component.solicitarReembolso(pedidoMalicioso);
+
+      const call = fireSpy.mock.calls[0][0] as { html?: string };
+      expect(call.html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+      expect(call.html).not.toContain('<script>');
+    });
+  });
 });

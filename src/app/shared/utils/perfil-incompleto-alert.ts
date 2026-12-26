@@ -1,5 +1,6 @@
 import { Router } from '@angular/router';
 import Swal from 'sweetalert2';
+import { escapeHtml } from './html';
 
 export const CODIGO_PERFIL_INCOMPLETO = 'PERFIL_INCOMPLETO';
 
@@ -29,7 +30,7 @@ export function mostrarAvisoPerfilIncompleto(
 ): Promise<void> {
   const textoCampos =
     camposFaltantes && camposFaltantes.length > 0
-      ? `Para continuar con tu pedido, primero completá en tu perfil: <strong>${formatearListaCampos(camposFaltantes)}</strong>.`
+      ? `Para continuar con tu pedido, primero completá en tu perfil: <strong>${escapeHtml(formatearListaCampos(camposFaltantes))}</strong>.`
       : 'Para poder sumarte a un paquete y realizar pedidos, primero completá los campos obligatorios en tu perfil (teléfono, fecha de nacimiento y dirección de entrega).';
 
   return Swal.fire({
