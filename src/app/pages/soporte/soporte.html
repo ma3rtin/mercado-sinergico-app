@@ -7,7 +7,8 @@
         <section>
             <h2 class="font-display text-2xl md:text-3xl text-text-primary mb-8 text-center">Explorá por categorías</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div *ngFor="let cat of categories" 
+                @for (cat of categories; track cat.title) {
+                <div
                      class="bg-bg-surface border border-border-default rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:border-brand-primary group cursor-pointer">
                     <div class="w-12 h-12 bg-brand-primary-light rounded-xl flex items-center justify-center mb-4 group-hover:bg-brand-primary transition-colors">
                         <i [class]="cat.icon" class="text-brand-primary text-xl group-hover:text-white transition-colors"></i>
@@ -15,6 +16,7 @@
                     <h3 class="font-display text-lg text-text-primary mb-2">{{ cat.title }}</h3>
                     <p class="text-text-secondary text-sm leading-relaxed">{{ cat.description }}</p>
                 </div>
+                }
             </div>
         </section>
 
@@ -31,13 +33,15 @@
                 </div>
 
                 <div class="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
-                    <a *ngFor="let opt of contactOptions" 
+                    @for (opt of contactOptions; track opt.title) {
+                    <a
                        [href]="opt.action"
                        class="flex items-center justify-center gap-3 px-8 py-4 rounded-xl font-bold transition-all duration-300 transform hover:-translate-y-1 shadow-lg w-full sm:w-64"
                        [ngClass]="opt.primary ? 'bg-brand-cta text-text-primary hover:bg-brand-cta-hover' : 'bg-white text-brand-secondary hover:bg-gray-50 border border-border-default'">
                         <i [class]="opt.icon" class="text-xl"></i>
                         {{ opt.buttonText }}
                     </a>
+                    }
                 </div>
             </div>
         </section>
