@@ -48,6 +48,12 @@ Todas tus respuestas, resúmenes de cambios, explicaciones y comentarios en cons
 
 ## Contexto técnico del proyecto (Frontend)
 
-- **Tecnologías**: Angular (zoneless, signals-based), TypeScript, Tailwind CSS, Vitest.
-- **Convenciones**: standalone components, `@if`/`@for` (nunca `*ngIf`/`*ngFor`), signal inputs/outputs, ToastService para notificaciones, SweetAlert2 para confirmaciones destructivas.
-- **Dominio**: productos Sinérgicos (sin stock físico) vs Energéticos (con stock físico controlado). Las variantes activas son la fuente de verdad sobre si un producto requiere selección antes de la compra, no la existencia de plantilla.
+- **Tecnologías y versiones**: Node.js 22 (`.node-version`), Angular 20 (zoneless vía `provideZonelessChangeDetection()`, signals-based), TypeScript 5.8, Tailwind CSS 4, RxJS 7, Firebase 12 (`@angular/fire` 20), Vitest 3, ESLint 9 (`angular-eslint` 20).
+- **Comandos de verificación**: `npx ng build --configuration production` (o `npm run build`), `npx vitest run` para tests unitarios y `npm run lint:check` (`eslint src`) para lint.
+- **Convenciones**: standalone components, `@if`/`@for` (nunca `*ngIf`/`*ngFor`), signal inputs/outputs, servicios HTTP sobre `ApiService` (no `HttpClient` directo), `ToastService` (`ngx-sonner`) para notificaciones, SweetAlert2 para confirmaciones destructivas (escapando siempre cualquier texto dinámico interpolado en `html`).
+- **Dominio**: productos y paquetes **Sinérgicos** (`TipoPaquete.SINERGICO`, sin stock físico, `stockFisico: null` en variantes, pago anticipado por Mercado Pago) vs **Enérgicos** (`TipoPaquete.ENERGICO`, con stock físico controlado, reserva directa con pago contra entrega). Las variantes activas (`activo: true`) son la fuente de verdad sobre si un producto requiere selección antes de la compra, no la existencia de plantilla.
+- **Estados e IDs canónicos**:
+  - `EstadoPaqueteNombre` (`src/app/models/PaquetesInterfaces/EstadoPaquetePublicado.ts`): `Activo`, `Completo`, `Confirmado`, `Recibido`, `Entregado`, `Cancelado`, `Eliminado`.
+  - `EstadoPedidoNombre` (`src/app/models/PedidosInterfaces/EstadoPedidos.ts`): `Pendiente`, `Pagado`, `Reembolsado`, `En preparación`, `En camino`, `Recibido`, `Reservado`, `Cancelado`.
+  - Comparar siempre por nombre canónico usando los enums (`EstadoPaqueteNombre` / `EstadoPedidoNombre`), sin asumir IDs numéricos fijos de `estado.id_estado`.
+  - Campos de ID en interfaces: `Usuario.id`, `Producto.id_producto`, `ProductoVariante.id`, `PaqueteBase.id_paquete_base`, `PaquetePublicado.id_paquete_publicado`, `Pedido.id_pedido`, `Zona.id_zona`, `Localidad.id_localidad`, `Rol.id`.

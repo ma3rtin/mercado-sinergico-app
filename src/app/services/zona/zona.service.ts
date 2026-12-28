@@ -1,19 +1,15 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, throwError, timeout } from 'rxjs';
 import { Zona } from '@app/models/ZonasInterfaces/Zona';
-import { environment } from '@environments/environment';
-
-const BASE_URL = `${environment.apiUrl}`;
+import { ApiService } from '@app/services/api.service';
 
 @Injectable({ providedIn: 'root' })
-export class ZonaService {
-    private readonly apiUrl = `${BASE_URL}/zonas`;
-
-    constructor(private http: HttpClient) { }
+export class ZonaService extends ApiService {
+    private readonly endpoint = 'zonas';
 
     getZonas(): Observable<Zona[]> {
-        return this.http.get<Zona[]>(this.apiUrl).pipe(
+        return this.get<Zona[]>(this.endpoint).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.getZonas:', error);
@@ -23,7 +19,7 @@ export class ZonaService {
     }
 
     getZonaById(id: number): Observable<Zona> {
-        return this.http.get<Zona>(`${this.apiUrl}/${id}`).pipe(
+        return this.get<Zona>(`${this.endpoint}/${id}`).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.getZonaById:', error);
@@ -33,7 +29,7 @@ export class ZonaService {
     }
 
     createZona(zona: Zona): Observable<Zona> {
-        return this.http.post<Zona>(this.apiUrl, zona).pipe(
+        return this.post<Zona>(this.endpoint, zona).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.createZona:', error);
@@ -43,7 +39,7 @@ export class ZonaService {
     }
 
     updateZona(id: number, zona: Zona): Observable<Zona> {
-        return this.http.put<Zona>(`${this.apiUrl}/${id}`, zona).pipe(
+        return this.put<Zona>(`${this.endpoint}/${id}`, zona).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.updateZona:', error);
@@ -53,7 +49,7 @@ export class ZonaService {
     }
 
     deleteZona(id: number): Observable<void> {
-        return this.http.delete<void>(`${this.apiUrl}/${id}`).pipe(
+        return this.delete<void>(`${this.endpoint}/${id}`).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.deleteZona:', error);
@@ -63,8 +59,8 @@ export class ZonaService {
     }
 
     asignarZonaAProducto(zonaId: number, productoId: number): Observable<Zona> {
-        const url = `${this.apiUrl}/${zonaId}/productos/${productoId}`;
-        return this.http.put<Zona>(url, {}).pipe(
+        const url = `${this.endpoint}/${zonaId}/productos/${productoId}`;
+        return this.put<Zona>(url, {}).pipe(
             timeout(60000),
             catchError((error: HttpErrorResponse) => {
                 console.error('Error en ZonaService.asignarZonaAProducto:', error);

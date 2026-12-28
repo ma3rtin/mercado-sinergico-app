@@ -22,7 +22,7 @@
 
 ## ✅ Checklist
 
-- [ ] Código formateado y lint sin errores (npm run lint)
-- [ ] Tests pasaron correctamente (ng test)
+- [ ] Código formateado y lint sin errores (npm run lint:check)
+- [ ] Tests pasaron correctamente (npx vitest run)
 - [ ] Verifiqué los cambios manualmente
 - [ ] No se subieron credenciales ni claves privadas
