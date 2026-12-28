@@ -1,4 +1,5 @@
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, signal, computed } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PaquetePublicado } from '@app/models/PaquetesInterfaces/PaquetePublicado';
@@ -27,6 +28,7 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
   private router = inject(Router);
   private paqueteService = inject(PaquetePublicadoService);
   private toast = inject(ToastService);
+  private destroyRef = inject(DestroyRef);
 
   paquete = signal<PaquetePublicado | null>(null);
   loading = signal(true);
@@ -364,139 +366,45 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
 
 
 
-  // ── Reportes CSV ──────────────────────────────────────────────
+  // ── Reportes Excel (endpoints admin del backend) ──────────────
 
   descargarParteProveedor() {
-    const p = this.paquete();
-    if (!p) return;
+    const id = this.paquete()?.id_paquete_publicado;
+    if (!id) return;
 
-    // Pedidos Pagados (2), En preparación (4), En camino (5), Recibido (6), Reservados (7)
-    const pedidosActivos = (p.pedidos ?? []).filter(ped =>
-      ped.estadoId !== null && [2, 4, 5, 6, 7].includes(ped.estadoId!)
-    );
-
-    const consolidado = new Map<string, { id: number; nombre: string; marca: string; precio: number; cantidad: number; variante: string }>();
-
-    p.paqueteBase?.productos?.forEach(pp => {
-      const prod = pp.producto;
-      if (!prod) return;
-      const key = `${prod.id_producto || prod.id}-`;
-      consolidado.set(key, {
-        id: (prod.id_producto || prod.id) as number,
-        nombre: prod.nombre,
-        marca: typeof prod.marca === 'string' ? prod.marca : (prod.marca?.nombre ?? 'N/A'),
-        precio: prod.precio,
-        cantidad: 0,
-        variante: '-'
-      });
+    this.paqueteService.exportarFabrica(id).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: (blob) => {
+        this.descargarArchivo(blob, `reporte_proveedor_${id}.xlsx`);
+        this.toast.success('Reporte de proveedor descargado');
+      },
+      error: () => this.toast.error('Error al descargar el reporte del proveedor.'),
     });
-
-    pedidosActivos.forEach(pedido => {
-      pedido.pedidoProductos?.forEach(pp => {
-        const key = `${pp.productoId}-${pp.variante ?? ''}`;
-        const current = consolidado.get(key) || {
-          id: pp.productoId,
-          nombre: pp.producto?.nombre ?? 'N/A',
-          marca: typeof pp.producto?.marca === 'string' ? pp.producto.marca : (pp.producto?.marca?.nombre ?? 'N/A'),
-          precio: pp.producto?.precio ?? 0,
-          cantidad: 0,
-          variante: pp.variante ?? '-'
-        };
-        current.cantidad += pp.cantidad;
-        consolidado.set(key, current);
-      });
-    });
-
-    let totalGral = 0;
-    const itemRows = Array.from(consolidado.values()).map(info => {
-      const subtotal = info.precio * info.cantidad;
-      totalGral += subtotal;
-      return `${info.id};"${this.scrubForCsv(info.nombre)}";"${this.scrubForCsv(info.variante)}";"${this.scrubForCsv(info.marca)}";${info.precio};${info.cantidad};${subtotal}`;
-    });
-
-    const now = new Date().toLocaleString('es-AR');
-    const rows = [
-      'sep=;',
-      '# REPORTES MERCADO SINERGICO #',
-      '"Tipo";"REPORTE PARA PROVEEDOR"',
-      `"Paquete";"${this.scrubForCsv(p.paqueteBase?.nombre)} (ID: ${p.id_paquete_publicado})"`,
-      `"Zona";"${this.scrubForCsv(p.zona?.nombre)}"`,
-      `"Fecha Generacion";"${now}"`,
-      `"Pedidos Involucrados";"${pedidosActivos.length}"`,
-      '',
-      '"SKU (ID)";"Producto";"Variante/Modelo";"Marca";"Precio Unit.";"Cant. Total";"Subtotal"',
-      ...itemRows,
-      '',
-      `"";"";"";"";"";"TOTAL A FACTURAR";${totalGral}`
-    ];
-
-    this.downloadCsv(rows.join('\n'), `PROVEEDOR-${p.paqueteBase?.nombre?.replace(/\s+/g, '_')}.csv`);
-    this.toast.success('Reporte de proveedor generado');
   }
 
   descargarParteLogistica() {
-    const p = this.paquete();
-    if (!p) return;
+    const id = this.paquete()?.id_paquete_publicado;
+    if (!id) return;
 
-    const pedidosActivos = (p.pedidos ?? []).filter(ped =>
-      ped.estadoId !== null && [2, 4, 5, 6, 7].includes(ped.estadoId!)
-    );
-    const now = new Date().toLocaleString('es-AR');
-    let totalRecaudado = 0;
-
-    const buyerRows = pedidosActivos.map(ped => {
-      const id = ped.id_pedido ?? 'N/A';
-      const nombre = this.scrubForCsv(ped.usuario?.nombre);
-      const email = this.scrubForCsv(ped.usuario?.email);
-      const total = ped.monto_total ?? 0;
-      totalRecaudado += total;
-      const estado = this.getEstadoPedidoLabel(ped.estadoId);
-
-      const detalle = this.scrubForCsv((ped.pedidoProductos ?? [])
-        .map(pp => `${pp.cantidad}x ${pp.producto?.nombre}${pp.variante ? ' (' + pp.variante + ')' : ''}`)
-        .join(' | '));
-
-      return `${id};"${nombre}";"${detalle}";"${email}";${total};"${estado}"`;
+    this.paqueteService.exportarLogistica(id).pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: (blob) => {
+        this.descargarArchivo(blob, `hoja_de_ruta_${id}.xlsx`);
+        this.toast.success('Reporte de logística descargado');
+      },
+      error: () => this.toast.error('Error al descargar la hoja de ruta.'),
     });
-
-    const rows: string[] = [
-      'sep=;',
-      '# REPORTES MERCADO SINERGICO #',
-      '"Tipo";"HOJA DE RUTA / LOGISTICA"',
-      `"Paquete";"${this.scrubForCsv(p.paqueteBase?.nombre)} (ID: ${p.id_paquete_publicado})"`,
-      `"Zona";"${this.scrubForCsv(p.zona?.nombre)}"`,
-      `"Fecha Generacion";"${now}"`,
-      `"Pedidos Involucrados";"${pedidosActivos.length}"`,
-      '',
-      '"ID Pedido";"Comprador";"Detalle Productos";"Email";"Total Pedido";"Estado"',
-      ...buyerRows,
-      '',
-      `"";"";"";"";"TOTAL PAGADO RECAUDADO";${totalRecaudado}`
-    ];
-
-    if (pedidosActivos.length === 0) {
-      rows.push('', '"INFO";"No se registran pedidos involucrados para este paquete aun."');
-    }
-
-    this.downloadCsv(rows.join('\n'), `LOGISTICA-${p.paqueteBase?.nombre?.replace(/\s+/g, '_')}.csv`);
-    this.toast.success('Reporte de logística generado');
   }
 
-  private downloadCsv(content: string, filename: string) {
-    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
+  private descargarArchivo(blob: Blob, filename: string) {
+    const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  private scrubForCsv(v: any): string {
-    if (v === null || v === undefined) return 'N/A';
-    return v.toString()
-      .replace(/"/g, '""')
-      .replace(/[;\n\r]/g, ' ');
+    window.URL.revokeObjectURL(url);
   }
 
   // ── Helpers ───────────────────────────────────────────────────
