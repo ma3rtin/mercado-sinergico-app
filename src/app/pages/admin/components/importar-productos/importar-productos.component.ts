@@ -1,6 +1,6 @@
 import { Component, signal, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpEventType, HttpClientModule } from '@angular/common/http';
+import { HttpClient, HttpEventType } from '@angular/common/http';
 import { toast } from 'ngx-sonner';
 import { environment } from '../../../../../environments/environment';
 import { IconComponent } from '@app/shared/icono/icono';
@@ -25,7 +25,7 @@ interface ImportResult {
 @Component({
     selector: 'app-importar-productos',
     standalone: true,
-    imports: [CommonModule, HttpClientModule, IconComponent, ButtonComponent, BackButtonComponent, AdminCreateWrapperComponent, LoadingOverlay],
+    imports: [CommonModule, IconComponent, ButtonComponent, BackButtonComponent, AdminCreateWrapperComponent, LoadingOverlay],
     templateUrl: './importar-productos.component.html',
     styleUrls: ['./importar-productos.component.css'],
 })
