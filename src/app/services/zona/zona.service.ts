@@ -57,15 +57,4 @@ export class ZonaService extends ApiService {
             })
         );
     }
-
-    asignarZonaAProducto(zonaId: number, productoId: number): Observable<Zona> {
-        const url = `${this.endpoint}/${zonaId}/productos/${productoId}`;
-        return this.put<Zona>(url, {}).pipe(
-            timeout(60000),
-            catchError((error: HttpErrorResponse) => {
-                console.error('Error en ZonaService.asignarZonaAProducto:', error);
-                return throwError(() => error);
-            })
-        );
-    }
 }

@@ -18,8 +18,6 @@ import { map, switchMap, of, forkJoin, catchError, merge, Subject } from 'rxjs';
 import { ProductosService } from '@app/services/producto/producto.service';
 import { CategoriaService } from '@app/services/producto/categoria.service';
 import { MarcaService } from '@app/services/producto/marca.service';
-import { ZonaService } from '@app/services/zona/zona.service';
-import { UsuarioService } from '@app/services/usuario/usuario.service';
 
 // Interfaces
 import { Producto } from '@app/models/ProductosInterfaces/Producto';
@@ -28,7 +26,6 @@ import {
   FiltrosAplicados,
   OpcionFiltro,
 } from '@app/shared/filtros/filtros';
-import { Zona } from '@app/models/ZonasInterfaces/Zona';
 
 // Components
 import { FiltrosComponent } from '@app/shared/filtros/filtros';
@@ -60,8 +57,6 @@ export class ProductosComponent implements OnInit {
   private readonly productosService = inject(ProductosService);
   private readonly categoriaService = inject(CategoriaService);
   private readonly marcaService = inject(MarcaService);
-  private readonly zonaService = inject(ZonaService);
-  private readonly usuarioService = inject(UsuarioService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly platformId = inject(PLATFORM_ID);
@@ -69,7 +64,6 @@ export class ProductosComponent implements OnInit {
 
   private readonly recargar$ = new Subject<void>();
   private ultimosQueryParams: any = {};
-  private primeraCarga = true;
 
   // 🚀 Signals
   productosOriginales = signal<Producto[]>([]);
@@ -79,32 +73,19 @@ export class ProductosComponent implements OnInit {
 
   // Estados de carga individuales
   isLoadingProductos = signal(true);
-  isLoadingZonas = signal(true);
+  isLoadingCatalogos = signal(true);
 
   // isLoading computado reactivo
   isLoading = computed(
-    () => this.isLoadingProductos() || this.isLoadingZonas(),
+    () => this.isLoadingProductos() || this.isLoadingCatalogos(),
   );
 
   errorMessage = signal('');
-  todasLasZonas = signal<Zona[]>([]);
   filtrosActuales = signal<FiltrosAplicados | null>(null);
 
   // 📄 SIGNALS DE PAGINACIÓN
   paginaActual = signal<number>(1);
   itemsPorPagina = signal<number>(12); // 12 productos por página (óptimo)
-
-  // 📊 COMPUTED: Filtros iniciales basados en perfil del usuario (zona propia preseleccionada)
-  valoresFiltrosIniciales = computed<Partial<FiltrosAplicados>>(() => {
-    const perfil = this.usuarioService.perfilUsuario();
-    const zonas = perfil?.direccion?.localidad?.zonas || [];
-    if (zonas.length > 0 && zonas[0].id_zona) {
-      return {
-        zonas: [zonas[0].id_zona],
-      };
-    }
-    return {};
-  });
 
   // 🌐 Platform check
   private readonly isBrowser = isPlatformBrowser(this.platformId);
@@ -127,20 +108,11 @@ export class ProductosComponent implements OnInit {
     })),
   );
 
-  opcionesZonas = computed<OpcionFiltro[]>(() =>
-    this.todasLasZonas().map((zona) => ({
-      id: zona.id_zona,
-      nombre: zona.nombre,
-      valor: zona.id_zona,
-    })),
-  );
-
   // 🎯 CONFIGURACIÓN DE FILTROS PARA PRODUCTOS
   configFiltrosProductos = computed<ConfigFiltros>(() => ({
     // 🎨 Filtros a mostrar (solo para productos)
     mostrarCategoria: true,
     mostrarMarca: true,
-    mostrarZona: true,
     mostrarTipoPaquete: false, // No aplica para productos
     mostrarRangoPrecio: true, // SÍ para productos
     mostrarOrdenamiento: false, // Ahora está arriba a la derecha
@@ -158,7 +130,6 @@ export class ProductosComponent implements OnInit {
     // 🎯 Textos personalizados
     tituloCategoria: 'Categorías',
     tituloMarca: 'Marcas',
-    tituloZona: 'Zonas',
     tituloRangoPrecio: 'Rango de Precio',
     tituloOrdenamiento: 'Ordenar por',
   }));
@@ -173,7 +144,7 @@ export class ProductosComponent implements OnInit {
 
   private cargarCatalogosYProductos(): void {
     this.isLoadingProductos.set(true);
-    this.isLoadingZonas.set(true);
+    this.isLoadingCatalogos.set(true);
     this.errorMessage.set('');
 
     // Cargar catálogos iniciales en paralelo, marcando cuáles fallaron: un
@@ -187,25 +158,19 @@ export class ProductosComponent implements OnInit {
         map(r => ({ ok: true as const, r })),
         catchError(() => of({ ok: false as const, r: [] as any[] })),
       ),
-      zonas: this.zonaService.getZonas().pipe(
-        map(r => ({ ok: true as const, r })),
-        catchError(() => of({ ok: false as const, r: [] as any[] })),
-      ),
     }).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: (res) => {
         this.todasLasCategorias.set(res.categorias.r);
         this.todasLasMarcas.set(res.marcas.r);
-        this.todasLasZonas.set(res.zonas.r);
 
-        this.isLoadingZonas.set(false);
+        this.isLoadingCatalogos.set(false);
 
         const params = this.route.snapshot.queryParams;
         const faltaUnCatalogoQueLaUrlNecesita =
           (!res.categorias.ok && !!params['categorias']) ||
-          (!res.marcas.ok && !!params['marcas']) ||
-          (!res.zonas.ok && !!params['zonas']);
+          (!res.marcas.ok && !!params['marcas']);
 
         if (faltaUnCatalogoQueLaUrlNecesita) {
           this.errorMessage.set('No pudimos cargar los filtros de tu enlace. Reintentá para no perderlos.');
@@ -220,7 +185,7 @@ export class ProductosComponent implements OnInit {
         console.error('❌ Error cargando catálogos iniciales:', err);
         this.errorMessage.set('Error al inicializar la tienda.');
         this.isLoadingProductos.set(false);
-        this.isLoadingZonas.set(false);
+        this.isLoadingCatalogos.set(false);
       }
     });
   }
@@ -279,7 +244,6 @@ export class ProductosComponent implements OnInit {
     const filtros: FiltrosAplicados = {
       categorias: [],
       marcas: [],
-      zonas: [],
       tiposPaquete: [],
       ordenamiento: params['orden'] || 'recientes',
       rangoPrecio: {
@@ -305,22 +269,6 @@ export class ProductosComponent implements OnInit {
       });
     }
 
-    if (params['zonas']) {
-      const slugs = params['zonas'].split(',');
-      slugs.forEach((slug: string) => {
-        const z = this.todasLasZonas().find(zona => slugify(zona.nombre) === slug);
-        if (z) filtros.zonas.push(z.id_zona);
-      });
-    }
-
-    // La zona del perfil sólo se aplica en la primerísima entrada sin zonas en
-    // la URL. Después, "sin zonas" significa que el usuario las destildó.
-    if (this.primeraCarga && filtros.zonas.length === 0) {
-      const zonaPerfil = this.valoresFiltrosIniciales().zonas;
-      if (zonaPerfil?.length) filtros.zonas = zonaPerfil;
-    }
-    this.primeraCarga = false;
-
     this.filtrosActuales.set(filtros);
     this.ordenSeleccionado.set(params['orden'] || 'recientes');
   }
@@ -339,7 +287,6 @@ export class ProductosComponent implements OnInit {
       limit: this.itemsPorPagina().toString(),
       categorias: null,
       marcas: null,
-      zonas: null,
       precioMin: null,
       precioMax: null,
       orden: null
@@ -361,14 +308,6 @@ export class ProductosComponent implements OnInit {
           .map(m => m ? slugify(m.nombre) : '')
           .filter(s => s !== '');
         if (slugs.length > 0) queryParams.marcas = slugs.join(',');
-      }
-
-      if (filtros.zonas && filtros.zonas.length > 0) {
-        const slugs = filtros.zonas
-          .map(id => this.todasLasZonas().find(z => z.id_zona === id))
-          .map(z => z ? slugify(z.nombre) : '')
-          .filter(s => s !== '');
-        if (slugs.length > 0) queryParams.zonas = slugs.join(',');
       }
 
       if (filtros.rangoPrecio) {
@@ -408,7 +347,6 @@ export class ProductosComponent implements OnInit {
     const ids = (x: (string | number)[]) => [...x].map(String).sort().join(',');
     return ids(a.categorias) === ids(b.categorias)
       && ids(a.marcas) === ids(b.marcas)
-      && ids(a.zonas) === ids(b.zonas)
       && a.rangoPrecio.min === b.rangoPrecio.min
       && a.rangoPrecio.max === b.rangoPrecio.max;
   }

@@ -4,9 +4,9 @@
   <section class="page-layout">
 
     <!-- 🎨 Filtros -->
-    <app-filtros [config]="configFiltrosProductos()" [valoresIniciales]="valoresFiltrosIniciales()"
+    <app-filtros [config]="configFiltrosProductos()"
       [valoresActuales]="filtrosActuales() ?? undefined"
-      [categoriasCargadas]="opcionesCategorias()" [marcasCargadas]="opcionesMarcas()" [zonasCargadas]="opcionesZonas()"
+      [categoriasCargadas]="opcionesCategorias()" [marcasCargadas]="opcionesMarcas()"
       [titulo]="'Filtrar Productos'" (filtrosAplicados)="aplicarFiltros($event)" />
 
     <!-- 📦 Contenido -->
