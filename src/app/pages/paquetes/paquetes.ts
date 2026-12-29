@@ -18,14 +18,11 @@ import { map, forkJoin, catchError, of } from 'rxjs';
 import { PaquetePublicado } from '@app/models/PaquetesInterfaces/PaquetePublicado';
 import { ConfigFiltros, FiltrosAplicados, OpcionFiltro } from '@app/shared/filtros/filtros';
 import { TipoPaquete } from '@app/models/Enums';
-import { Zona } from '@app/models/ZonasInterfaces/Zona';
 
 // Services
 import { PaquetePublicadoService } from '@app/services/paquete/paquete-publicado.service';
 import { CategoriaService } from '@app/services/producto/categoria.service';
 import { MarcaService } from '@app/services/producto/marca.service';
-import { ZonaService } from '@app/services/zona/zona.service';
-import { UsuarioService } from '@app/services/usuario/usuario.service';
 
 // Components
 import { PaqueteCard } from '@app/shared/paquete-card/paquete-card';
@@ -60,27 +57,9 @@ export class PaquetesPublicosComponent implements OnInit {
   paquetesFiltrados = signal<PaquetePublicado[]>([]);
   isLoading = signal<boolean>(true);
   errorMessage = signal<string>('');
-  todasLasZonas = signal<Zona[]>([]);
   todasLasCategorias = signal<any[]>([]);
   todasLasMarcas = signal<any[]>([]);
   totalPaquetesCount = signal<number>(0);
-  zonasSeleccionadasActivas = signal<(string | number)[]>([]);
-
-  // 📊 Computed: Zonas seleccionadas formateadas
-  textoZonasFiltradas = computed(() => {
-    const activas = this.zonasSeleccionadasActivas();
-    if (activas.length === 0) return '';
-
-    const todas = this.todasLasZonas();
-    const nombres = activas
-      .map(id => todas.find(z => z.id_zona == id)?.nombre)
-      .filter(nombre => !!nombre);
-
-    if (nombres.length === 0) return '';
-    if (nombres.length === 1) return nombres[0];
-    if (nombres.length === 2) return `${nombres[0]} y ${nombres[1]}`;
-    return nombres.join(', ');
-  });
 
   // 📄 SIGNALS DE PAGINACIÓN
   paginaActual = signal<number>(1);
@@ -115,18 +94,9 @@ export class PaquetesPublicosComponent implements OnInit {
       } as OpcionFiltro)))
     ),
 
-    obtenerZonas: () => this.zonaService.getZonas().pipe(
-      map(zonas => zonas.map(zona => ({
-        id: zona.id_zona,
-        nombre: zona.nombre,
-        valor: zona.id_zona
-      } as OpcionFiltro)))
-    ),
-
     // 🎨 Filtros a mostrar (solo para paquetes)
     mostrarCategoria: true,
     mostrarMarca: true,
-    mostrarZona: true,
     mostrarTipoPaquete: true,
     mostrarRangoPrecio: false,
     mostrarOrdenamiento: false, // Ahora está arriba a la derecha
@@ -199,7 +169,6 @@ export class PaquetesPublicosComponent implements OnInit {
     // 🎯 Textos personalizados
     tituloCategoria: 'Categorías',
     tituloMarca: 'Marcas',
-    tituloZona: 'Zonas',
     tituloTipoPaquete: 'Tipo de Paquete',
     tituloOrdenamiento: 'Ordenar por',
     tituloEstados: 'Estado del paquete',
@@ -209,23 +178,10 @@ export class PaquetesPublicosComponent implements OnInit {
   totalPaquetes = computed(() => this.totalPaquetesCount());
   paquetesMostrados = computed(() => this.paquetesOriginales().length);
 
-  valoresFiltrosIniciales = computed<Partial<FiltrosAplicados>>(() => {
-    const perfil = this.usuarioService.perfilUsuario();
-    const zonas = perfil?.direccion?.localidad?.zonas || [];
-    if (zonas.length > 0 && zonas[0].id_zona) {
-      return {
-        zonas: [zonas[0].id_zona]
-      };
-    }
-    return {};
-  });
-
   constructor(
     private paquetePublicadoService: PaquetePublicadoService,
     private categoriaService: CategoriaService,
     private marcaService: MarcaService,
-    private zonaService: ZonaService,
-    private usuarioService: UsuarioService,
     private router: Router,
     private route: ActivatedRoute,
     private destroyRef: DestroyRef,
@@ -249,14 +205,12 @@ export class PaquetesPublicosComponent implements OnInit {
     forkJoin({
       categorias: this.categoriaService.getCategorias().pipe(catchError(() => of([]))),
       marcas: this.marcaService.getMarcas().pipe(catchError(() => of([]))),
-      zonas: this.zonaService.getZonas().pipe(catchError(() => of([])))
     }).pipe(
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: (res) => {
         this.todasLasCategorias.set(res.categorias);
         this.todasLasMarcas.set(res.marcas);
-        this.todasLasZonas.set(res.zonas);
 
         this.route.queryParams.pipe(
           takeUntilDestroyed(this.destroyRef)
@@ -285,7 +239,6 @@ export class PaquetesPublicosComponent implements OnInit {
     const filtros: FiltrosAplicados = {
       categorias: [],
       marcas: [],
-      zonas: [],
       tiposPaquete: [],
       ordenamiento: params['orden'] || 'recientes',
       rangoPrecio: { min: null, max: null },
@@ -306,15 +259,6 @@ export class PaquetesPublicosComponent implements OnInit {
         const m = this.todasLasMarcas().find(marca => slugify(marca.nombre) === slug);
         if (m) filtros.marcas.push(m.id_marca);
       });
-    }
-
-    if (params['zonas']) {
-      const slugs = params['zonas'].split(',');
-      slugs.forEach((slug: string) => {
-        const z = this.todasLasZonas().find(zona => slugify(zona.nombre) === slug);
-        if (z) filtros.zonas.push(z.id_zona);
-      });
-      this.zonasSeleccionadasActivas.set(filtros.zonas);
     }
 
     if (params['tiposPaquete']) {
@@ -367,7 +311,6 @@ export class PaquetesPublicosComponent implements OnInit {
       limit: this.itemsPorPagina().toString(),
       categorias: null,
       marcas: null,
-      zonas: null,
       tiposPaquete: null,
       estados: null,
       orden: null
@@ -389,14 +332,6 @@ export class PaquetesPublicosComponent implements OnInit {
           .map(m => m ? slugify(m.nombre) : '')
           .filter(s => s !== '');
         if (slugs.length > 0) queryParams.marcas = slugs.join(',');
-      }
-
-      if (filtros.zonas && filtros.zonas.length > 0) {
-        const slugs = filtros.zonas
-          .map(id => this.todasLasZonas().find(z => z.id_zona === id))
-          .map(z => z ? slugify(z.nombre) : '')
-          .filter(s => s !== '');
-        if (slugs.length > 0) queryParams.zonas = slugs.join(',');
       }
 
       if (filtros.tiposPaquete && filtros.tiposPaquete.length > 0) {
@@ -423,7 +358,6 @@ export class PaquetesPublicosComponent implements OnInit {
 
   // 🎯 APLICAR FILTROS
   aplicarFiltros(filtros: FiltrosAplicados): void {
-    console.log('🎯 Filtros recibidos:', filtros);
     this.filtrosActuales = filtros;
     this.actualizarUrl(1);
   }
@@ -450,18 +384,15 @@ export class PaquetesPublicosComponent implements OnInit {
   // 📄 MÉTODOS DE PAGINACIÓN
   onPageChange(page: number): void {
     this.actualizarUrl(page);
-    console.log(`📄 Cambiando a página ${page}`);
   }
 
   onItemsPerPageChange(itemsPerPage: number): void {
     this.itemsPorPagina.set(itemsPerPage);
     this.actualizarUrl(1);
-    console.log(`🔢 Mostrando ${itemsPerPage} items por página`);
   }
 
   // 🧭 Navegar al detalle del paquete
   navegarAPaqueteDetalle(idPaquete: number): void {
-    console.log('🧭 Navegando a paquete:', idPaquete);
     const paquete = this.paquetesOriginales().find(p => p.id_paquete_publicado === idPaquete);
     if (paquete) {
       const slugUrl = getPaqueteSlugUrl(paquete);

@@ -96,19 +96,19 @@
             }
         </div>
 
-        <!-- 🖼️ TARJETA 2: IMAGEN Y ZONA -->
+        <!-- 🖼️ TARJETA 2: NOMBRE E IMAGEN -->
         <div class="bg-white rounded-lg shadow-sm p-6">
-            <h3 class="text-lg font-medium text-gray-900 mb-4 border-b border-gray-100 pb-2">Imagen y Alcance</h3>
+            <h3 class="text-lg font-medium text-gray-900 mb-4 border-b border-gray-100 pb-2">Nombre e Imagen de la publicación</h3>
 
             <!-- Nombre de la publicación -->
             <div class="mb-6">
                 <app-input [ngModel]="nombre()" (ngModelChange)="onNombreChange($event)"
                     [labelValue]="'Nombre de la publicación'" [requiredValue]="true"
-                    [placeholderValue]="'Ej: iPhone 14 Campaña CABA'"
+                    [placeholderValue]="'Ej: iPhone 14 — Ronda Enero'"
                     [helperTextValue]="'Es el nombre que verán los usuarios en el paquete'" />
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
                 <!-- Imagen de la publicación -->
                 <div>
                     <label class="block text-gray-700 font-body font-medium mb-2">
@@ -156,13 +156,6 @@
                             <p class="mt-1">Tamaño máximo: <strong>5 MB</strong>.</p>
                         </div>
                     </div>
-                </div>
-
-                <!-- Zona de publicación -->
-                <div class="flex flex-col justify-start">
-                    <app-select [labelValue]="'Zona'" [placeholderValue]="'Elegí una zona'" [optionsValue]="zonasOptions()"
-                        [searchableValue]="true" [clearableValue]="true" [requiredValue]="true" [ngModel]="zonaSeleccionada()"
-                        (valueChange)="zonaSeleccionada.set($event)" />
                 </div>
             </div>
         </div>

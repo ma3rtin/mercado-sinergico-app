@@ -99,22 +99,21 @@ describe('FiltrosComponent', () => {
 
     expect(component.categoriasSeleccionadas()).toEqual([]);
     expect(component.marcasSeleccionadas()).toEqual([]);
-    expect(component.zonasSeleccionadas()).toEqual([]);
     expect(component.precioMin()).toBeNull();
     expect(component.precioMax()).toBeNull();
     expect(component.ordenSeleccionado()).toBe('');
     expect(limpiadoSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('valoresIniciales puebla el estado y emite la zona por defecto una sola vez, después del debounce', async () => {
+  it('valoresIniciales puebla el estado y emite el valor inicial una sola vez, después del debounce', async () => {
     vi.useFakeTimers();
-    fixture.componentRef.setInput('valoresIniciales', { zonas: [1] });
+    fixture.componentRef.setInput('valoresIniciales', { categorias: [1] });
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(component.zonasSeleccionadas()).toEqual([1]);
+    expect(component.categoriasSeleccionadas()).toEqual([1]);
     expect(emittedFilters.length).toBe(1);
-    expect(emittedFilters[0].zonas).toEqual([1]);
+    expect(emittedFilters[0].categorias).toEqual([1]);
   });
 
   describe('valoresActuales', () => {
@@ -122,25 +121,22 @@ describe('FiltrosComponent', () => {
       fixture.componentRef.setInput('valoresActuales', {
         categorias: [1],
         marcas: [2],
-        zonas: [3],
         rangoPrecio: { min: 100, max: 500 },
       });
       fixture.detectChanges();
 
       expect(component.categoriasSeleccionadas()).toEqual([1]);
       expect(component.marcasSeleccionadas()).toEqual([2]);
-      expect(component.zonasSeleccionadas()).toEqual([3]);
       expect(component.precioMin()).toBe(100);
       expect(component.precioMax()).toBe(500);
 
-      // La nueva entrada sólo trae zona: categoría, marca y precio anteriores
+      // La nueva entrada sólo trae marca: categoría y precio anteriores
       // tienen que desaparecer, no quedarse pegados del ciclo anterior.
-      fixture.componentRef.setInput('valoresActuales', { zonas: [3] });
+      fixture.componentRef.setInput('valoresActuales', { marcas: [2] });
       fixture.detectChanges();
 
       expect(component.categoriasSeleccionadas()).toEqual([]);
-      expect(component.marcasSeleccionadas()).toEqual([]);
-      expect(component.zonasSeleccionadas()).toEqual([3]);
+      expect(component.marcasSeleccionadas()).toEqual([2]);
       expect(component.precioMin()).toBeNull();
       expect(component.precioMax()).toBeNull();
     });
@@ -155,7 +151,6 @@ describe('FiltrosComponent', () => {
       expect(component.categoriasSeleccionadas()).toEqual([]);
       expect(component.marcasSeleccionadas()).toEqual([]);
     });
-
   });
 
   it('rango de precio: cambiar min y max en el mismo ciclo de debounce emite un solo filtrosAplicados con ambos valores combinados', async () => {
@@ -190,45 +185,43 @@ describe('FiltrosComponent', () => {
       expect(component.puedeReiniciar()).toBe(false);
     });
 
-    it('es false cuando lo único tildado es la zona por defecto del perfil', () => {
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7] });
+    it('es false cuando lo único tildado coincide con valoresIniciales', () => {
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7] });
       fixture.detectChanges();
       expect(component.tieneFiltrosActivos()).toBe(true);
       expect(component.puedeReiniciar()).toBe(false);
     });
 
-    it('es true al agregar un filtro sobre la zona por defecto', () => {
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7] });
+    it('es true al agregar un filtro sobre valoresIniciales', () => {
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7] });
       fixture.detectChanges();
-      component.toggleCategoria(1);
+      component.toggleMarca(1);
       fixture.detectChanges();
       expect(component.puedeReiniciar()).toBe(true);
     });
 
-    it('es true al destildar la zona por defecto', () => {
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7] });
+    it('es true al destildar un valor de valoresIniciales', () => {
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7] });
       fixture.detectChanges();
-      component.toggleZona(7);
+      component.toggleCategoria(7);
       fixture.detectChanges();
       expect(component.puedeReiniciar()).toBe(true);
     });
 
     it('vuelve a false después de limpiarFiltros()', () => {
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7] });
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7] });
       fixture.detectChanges();
-      component.toggleCategoria(1);
+      component.toggleMarca(1);
       fixture.detectChanges();
       component.limpiarFiltros();
       fixture.detectChanges();
       expect(component.puedeReiniciar()).toBe(false);
-      expect(component.zonasSeleccionadas()).toEqual([7]);
+      expect(component.categoriasSeleccionadas()).toEqual([7]);
     });
 
     it('con filtros que vienen de la URL (valoresActuales) está habilitado, y Reiniciar vuelve al valor por defecto', () => {
-      // El default es la zona del perfil; lo que "llega de la URL" trae además
-      // una categoría que el default no tiene.
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7] });
-      fixture.componentRef.setInput('valoresActuales', { zonas: [7], categorias: [1] });
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7] });
+      fixture.componentRef.setInput('valoresActuales', { categorias: [7], marcas: [1] });
       fixture.detectChanges();
 
       expect(component.puedeReiniciar()).toBe(true);
@@ -236,18 +229,18 @@ describe('FiltrosComponent', () => {
       component.limpiarFiltros();
       fixture.detectChanges();
 
-      expect(component.categoriasSeleccionadas()).toEqual([]);
-      expect(component.zonasSeleccionadas()).toEqual([7]);
+      expect(component.marcasSeleccionadas()).toEqual([]);
+      expect(component.categoriasSeleccionadas()).toEqual([7]);
       expect(component.puedeReiniciar()).toBe(false);
     });
 
     it('ignora el orden de selección al comparar contra el estado inicial', () => {
-      fixture.componentRef.setInput('valoresIniciales', { zonas: [7, 9] });
+      fixture.componentRef.setInput('valoresIniciales', { categorias: [7, 9] });
       fixture.detectChanges();
-      component.toggleZona(7);
-      component.toggleZona(7);
+      component.toggleCategoria(7);
+      component.toggleCategoria(7);
       fixture.detectChanges();
-      expect(component.zonasSeleccionadas()).toEqual([9, 7]);
+      expect(component.categoriasSeleccionadas()).toEqual([9, 7]);
       expect(component.puedeReiniciar()).toBe(false);
     });
   });

@@ -19,6 +19,7 @@ import { TipoBadgeComponent } from '@app/tipo-badge/tipo-badge';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { InfoTooltipComponent } from '@app/shared/info-tooltip/info-tooltip';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
+import { escapeHtml, sanitizarUrlImagen } from '@app/shared/utils/html';
 
 @Component({
   selector: 'app-administrar-productos',
@@ -161,20 +162,27 @@ export class AdministrarProductosComponent {
   }
 
   viewProducto(producto: Producto): void {
+    const imagenUrl = escapeHtml(sanitizarUrlImagen(this.getImagenUrl(producto)));
+    const nombre = escapeHtml(producto.nombre);
+    const descripcion = escapeHtml(producto.descripcion || 'Sin descripción');
+    const marca = escapeHtml(this.getMarcaNombre(producto));
+    const categoria = escapeHtml(this.getCategoriaNombre(producto));
+    const tipo = escapeHtml(producto.tipo || 'Por definir');
+
     Swal.fire({
-      title: producto.nombre,
+      titleText: producto.nombre,
       html: `
       <div class="text-left space-y-2">
-        <img src="${this.getImagenUrl(producto)}"
-        alt="${producto.nombre}"
+        <img src="${imagenUrl}"
+        alt="${nombre}"
         class="w-full h-48 object-cover rounded-lg mb-4"
         onerror="this.src='/assets/images/placeholder-product.png'">
-        <p><strong>Descripción:</strong> ${producto.descripcion || 'Sin descripción'}</p>
+        <p><strong>Descripción:</strong> ${descripcion}</p>
         <p><strong>Precio:</strong> $${producto.precio.toFixed(2)}</p>
-        <p><strong>Marca:</strong> ${this.getMarcaNombre(producto)}</p>
-        <p><strong>Categoría:</strong> ${this.getCategoriaNombre(producto)}</p>
+        <p><strong>Marca:</strong> ${marca}</p>
+        <p><strong>Categoría:</strong> ${categoria}</p>
         <p><strong>Stock:</strong> ${producto.stock !== null && producto.stock !== undefined ? producto.stock + ' unidades' : 'Sin stock definido'}</p>
-        <p><strong>Tipo:</strong> ${producto.tipo || 'Por definir'}</p>
+        <p><strong>Tipo:</strong> ${tipo}</p>
         ${(producto.plantillaId || producto.plantilla) ? '<p><strong>Tiene variantes:</strong> Sí (' + (producto.cantidadVariantes || 0) + ')</p>' : ''}
         ${producto.altura ? `<p><strong>Dimensiones:</strong> ${producto.altura}cm x ${producto.ancho}cm x ${producto.profundidad}cm</p>` : ''}
         ${producto.peso ? `<p><strong>Peso:</strong> ${producto.peso}kg</p>` : ''}

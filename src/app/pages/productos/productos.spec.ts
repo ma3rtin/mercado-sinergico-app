@@ -3,11 +3,8 @@ import { ProductosComponent } from './productos';
 import { ProductosService } from '@app/services/producto/producto.service';
 import { CategoriaService } from '@app/services/producto/categoria.service';
 import { MarcaService } from '@app/services/producto/marca.service';
-import { ZonaService } from '@app/services/zona/zona.service';
-import { UsuarioService } from '@app/services/usuario/usuario.service';
 import { PaquetePublicadoService } from '@app/services/paquete/paquete-publicado.service';
 import { NgIconsModule } from '@ng-icons/core';
-import { signal } from '@angular/core';
 import { of, throwError, BehaviorSubject, Subject } from 'rxjs';
 import { Router, ActivatedRoute } from '@angular/router';
 import { vi } from 'vitest';
@@ -15,7 +12,6 @@ import { vi } from 'vitest';
 describe('ProductosComponent', () => {
   let component: ProductosComponent;
   let fixture: ComponentFixture<ProductosComponent>;
-  let mockUsuarioService: { perfilUsuario: ReturnType<typeof signal<any>> };
   let mockProductosService: any;
   let mockCategoriaService: { getCategorias: ReturnType<typeof vi.fn> };
   let mockRouter: any;
@@ -23,10 +19,6 @@ describe('ProductosComponent', () => {
   let mockRouteSnapshotParams: any;
 
   beforeEach(async () => {
-    mockUsuarioService = {
-      perfilUsuario: signal<any>(null),
-    };
-
     mockRouter = {
       navigate: vi.fn(),
     };
@@ -52,8 +44,6 @@ describe('ProductosComponent', () => {
         { provide: ProductosService, useValue: mockProductosService },
         { provide: CategoriaService, useValue: mockCategoriaService },
         { provide: MarcaService, useValue: { getMarcas: () => of([{ id_marca: 1, nombre: 'Arcor' }]) } },
-        { provide: ZonaService, useValue: { getZonas: () => of([{ id_zona: 1, nombre: 'Zona Norte' }, { id_zona: 2, nombre: 'Zona Sur' }]) } },
-        { provide: UsuarioService, useValue: mockUsuarioService },
         {
           provide: PaquetePublicadoService,
           useValue: {
@@ -81,14 +71,12 @@ describe('ProductosComponent', () => {
   });
 
   it('debería inicializar el componente y cargar los catálogos en paralelo', () => {
-    // Simulamos entorno de navegador
     component['isBrowser'] = true;
-    fixture.detectChanges(); // Ejecuta ngOnInit
+    fixture.detectChanges();
 
     expect(component.todasLasCategorias().length).toBe(1);
     expect(component.todasLasCategorias()[0].nombre).toBe('Lácteos');
     expect(component.todasLasMarcas()[0].nombre).toBe('Arcor');
-    expect(component.todasLasZonas()[0].nombre).toBe('Zona Norte');
   });
 
   it('debería procesar los queryParams y mapear slugs de filtros a sus IDs correspondientes', () => {
@@ -100,7 +88,7 @@ describe('ProductosComponent', () => {
       limit: '15',
       categorias: 'lacteos',
       marcas: 'arcor',
-      zonas: 'zona-norte',
+      zonas: 'zona-norte', // parámetro legado ignorado
       orden: 'precio-asc',
     });
 
@@ -109,22 +97,11 @@ describe('ProductosComponent', () => {
     expect(component.filtrosActuales()).toEqual({
       categorias: [1],
       marcas: [1],
-      zonas: [1],
       tiposPaquete: [],
       ordenamiento: 'precio-asc',
       rangoPrecio: { min: null, max: null },
       estados: [],
     });
-  });
-
-  it('debería preseleccionar la zona del usuario como valor inicial de filtros', () => {
-    mockUsuarioService.perfilUsuario.set({
-      direccion: { localidad: { nombre: 'Palermo', zonas: [{ id_zona: 7 }] } },
-    });
-    component['isBrowser'] = true;
-    fixture.detectChanges();
-
-    expect(component.valoresFiltrosIniciales().zonas).toEqual([7]);
   });
 
   it('debería navegar con nuevos queryParams al cambiar la página', () => {
@@ -198,18 +175,6 @@ describe('ProductosComponent', () => {
     expect(component.filtrosActuales()?.rangoPrecio.min).toBeNull();
   });
 
-  it('los filtros de zona que vienen de la URL le ganan a la zona del perfil', () => {
-    mockUsuarioService.perfilUsuario.set({
-      direccion: { localidad: { zonas: [{ id_zona: 7 }] } },
-    });
-    component['isBrowser'] = true;
-    fixture.detectChanges();
-
-    queryParamsSubject.next({ zonas: 'zona-sur' });
-
-    expect(component.filtrosActuales()?.zonas).toEqual([2]);
-  });
-
   it('el eco del panel con los filtros de la URL no vuelve a la página 1', () => {
     component['isBrowser'] = true;
     fixture.detectChanges();
@@ -249,24 +214,6 @@ describe('ProductosComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith([], expect.objectContaining({
       queryParams: expect.objectContaining({ limit: '24', page: '1' }),
     }));
-  });
-
-  it('con el perfil ya cargado al montar, la zona llega al request inicial (confirma F)', () => {
-    // El panel en sí (que la zona aparezca tildada) ya está cubierto en
-    // filtros.spec.ts; acá sólo importa que el dato llegue al pedido real.
-    mockUsuarioService.perfilUsuario.set({
-      direccion: { localidad: { zonas: [{ id_zona: 7 }] } },
-    });
-    component['isBrowser'] = true;
-    fixture.detectChanges();
-
-    expect(component.filtrosActuales()?.zonas).toEqual([7]);
-    expect(mockProductosService.getProductosPaginados).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({ zonas: [7] }),
-      expect.anything(),
-    );
   });
 
   it('si falla un catálogo que la URL necesita, avisa y "reintentar" recupera el filtro', () => {

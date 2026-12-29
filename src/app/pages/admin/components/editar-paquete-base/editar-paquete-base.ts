@@ -28,6 +28,7 @@ import { IconComponent } from '@app/shared/icono/icono';
 import { BackButtonComponent } from '@app/shared/back-button/back-button';
 import { InputComponent } from '@app/shared/input/input-component';
 import { SelectComponent, SelectOption } from '@app/shared/select/select-component';
+import { escapeHtml } from '@app/shared/utils/html';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
 import Swal from 'sweetalert2';
@@ -204,7 +205,7 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
       Swal.fire({
         title: '¿Cambiar tipo de paquete?',
         html: `
-          <p class="mb-4 text-sm text-gray-600">Al cambiar a <b>${nuevoTipo}</b>, se removerán <b>${productosIncompatibles.length}</b> producto(s) incompatibles.</p>
+          <p class="mb-4 text-sm text-gray-600">Al cambiar a <b>${escapeHtml(nuevoTipo)}</b>, se removerán <b>${productosIncompatibles.length}</b> producto(s) incompatibles.</p>
         `,
         icon: 'warning',
         showCancelButton: true,
@@ -279,7 +280,7 @@ export class EditarPaqueteBaseComponent implements OnInit, AfterViewChecked {
       return;
     }
 
-    const nombres = aQuitar.map(p => p.nombre).join(', ');
+    const nombres = escapeHtml(aQuitar.map(p => p.nombre).join(', '));
     Swal.fire({
       title: '¿Guardar y quitar productos?',
       html: `

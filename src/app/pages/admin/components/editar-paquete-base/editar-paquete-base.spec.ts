@@ -249,6 +249,26 @@ describe('EditarPaqueteBaseComponent — guardar()', () => {
     expect(component.guardando()).toBe(false);
   });
 
+  it('escapa etiquetas HTML en los nombres de productos incompatibles mostrados en la confirmación', async () => {
+    vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: false } as never);
+    const incompatibleXss: Producto = {
+      ...incompatible,
+      nombre: '<img src=x onerror=alert(1)>',
+    };
+
+    const component = montar({
+      getPaquetes: () => of([paquete]),
+      getProductosByPaqueteBase: () => of([incompatibleXss]),
+    } as Partial<PaqueteBaseService>);
+
+    component.guardar();
+    await new Promise(r => setTimeout(r, 0));
+
+    const call = vi.mocked(Swal.fire).mock.calls[0][0] as { html?: string };
+    expect(call.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(call.html).not.toContain('<img');
+  });
+
   it('guarda sin los incompatibles si se confirma', async () => {
     vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: true } as never);
     const updatePaquete = vi.fn(() => of({} as PaqueteBase));

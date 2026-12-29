@@ -19,6 +19,7 @@ import {
 } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TipoPaquete } from '@app/models/Enums';
+import { escapeHtml } from '@app/shared/utils/html';
 
 // Interfaces
 import { Producto } from '@app/models/ProductosInterfaces/Producto';
@@ -880,7 +881,7 @@ esTipoBloqueado = computed(() => {
                 <p class="mb-2">El producto se creó correctamente.</p>
                 <p class="text-sm text-error">
                   ⚠️ Pero hubo un error al generar las variantes:
-                  <br><strong>${err.error?.message || 'Error desconocido'}</strong>
+                  <br><strong>${escapeHtml(err.error?.message || 'Error desconocido')}</strong>
                 </p>
                 <p class="text-sm text-gray-600 mt-2">
                   Podés intentar generar las variantes manualmente más tarde.

@@ -15,7 +15,7 @@ export class SoporteComponent {
     {
       icon: 'fa-solid fa-box-open',
       title: 'Pedidos y Envíos',
-      description: 'Estado de tu pedido, seguimiento y zonas de entrega.',
+      description: 'Estado de tu pedido, seguimiento y localidades de entrega.',
       link: '#'
     },
     {

@@ -74,6 +74,15 @@
               Dirección de entrega
             </h3>
             <div class="grid md:grid-cols-2 gap-6">
+              @if (usuario()?.direccion?.localidad?.activa === false) {
+                <div class="col-span-full flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900" role="status">
+                  <app-icon name="alertCircle" size="18" class="text-amber-600 flex-shrink-0 mt-0.5"></app-icon>
+                  <p>
+                    Actualizamos las localidades. Tu dirección conserva la localidad anterior
+                    (<strong>{{ usuario()?.direccion?.localidad?.nombre }}</strong>); seleccioná la correspondiente del nuevo listado para poder guardar cambios.
+                  </p>
+                </div>
+              }
               <!-- Fila 1: Localidad y CP -->
               <app-select formControlName="localidad" labelValue="Localidad" [optionsValue]="opcionesLocalidades()"
                 [requiredValue]="true" [clearableValue]="false" placeholderValue="Seleccione localidad"
