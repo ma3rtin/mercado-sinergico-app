@@ -55,4 +55,17 @@ describe('perfil-incompleto-alert', () => {
 
     expect(router.navigate).not.toHaveBeenCalled();
   });
+
+  it('mostrarAvisoPerfilIncompleto escapa etiquetas HTML en los campos faltantes', async () => {
+    const router = { navigate: vi.fn(), url: '/mis-pedidos' } as unknown as Router;
+    const fireSpy = vi
+      .spyOn(Swal, 'fire')
+      .mockResolvedValue({ isConfirmed: false } as any);
+
+    await mostrarAvisoPerfilIncompleto(router, ['<script>alert(1)</script>']);
+
+    const call = fireSpy.mock.calls[0][0] as { html?: string };
+    expect(call.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(call.html).not.toContain('<script>');
+  });
 });
