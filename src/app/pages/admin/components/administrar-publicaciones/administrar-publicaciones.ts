@@ -14,6 +14,7 @@ import { BackButtonComponent } from '@app/shared/back-button/back-button';
 import { PaginationComponent } from '@app/shared/paginacion/paginacion';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
+import { escapeHtml } from '@app/shared/utils/html';
 
 @Component({
   selector: 'app-administrar-publicaciones',
@@ -129,7 +130,7 @@ export class AdministrarPublicacionesComponent implements OnInit {
     import('sweetalert2').then(({ default: Swal }) => {
       Swal.fire({
         title: '¿Confirmar compra con fabricante?',
-        html: `<p>Confirmás la compra de <strong>${paquete.paqueteBase?.nombre}</strong> con el proveedor.</p>
+        html: `<p>Confirmás la compra de <strong>${escapeHtml(paquete.paqueteBase?.nombre ?? 'este paquete')}</strong> con el proveedor.</p>
                <div class="mt-4 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-800 text-left">
                  <p class="mt-1">Todos los pedidos <strong>Pagados</strong> o <strong>Reservados</strong> pasarán a <strong>En preparación</strong> y los compradores recibirán un email de confirmación.</p>
                </div>`,
@@ -232,7 +233,7 @@ export class AdministrarPublicacionesComponent implements OnInit {
       const html = `
         <p style="color:#374151; font-size:15px; line-height:1.6;">
           Se enviará un recordatorio de cierre a todos los compradores activos de
-          <strong style="color:#2E608C;">${nombrePaquete}</strong>.
+          <strong style="color:#2E608C;">${escapeHtml(nombrePaquete)}</strong>.
         </p>${avisoReenvio}
       `;
       Swal.fire({
@@ -365,15 +366,6 @@ export class AdministrarPublicacionesComponent implements OnInit {
   private _actualizarPaqueteEnLista(updated: PaquetePublicado) {
     this.paquetes.update(lista =>
       lista.map(p => p.id_paquete_publicado === updated.id_paquete_publicado ? updated : p)
-    );
-  }
-
-  private _mockearEstado(paquete: PaquetePublicado, nuevoEstado: string) {
-    this.paquetes.update(lista =>
-      lista.map(p => p.id_paquete_publicado === paquete.id_paquete_publicado
-        ? { ...p, estado: { ...p.estado, nombre: nuevoEstado, id_estado: p.estado?.id_estado ?? 0 } }
-        : p
-      )
     );
   }
 }

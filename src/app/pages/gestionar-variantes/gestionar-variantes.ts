@@ -28,6 +28,7 @@ import { ProductosService } from '@app/services/producto/producto.service';
 import { TipoPaquete } from '@app/models/Enums';
 
 import { ButtonComponent } from '@app/shared/botones/buttonComponent';
+import { escapeHtml } from '@app/shared/utils/html';
 import { IconComponent } from '@app/shared/icono/icono';
 import { PaginationComponent } from '@app/shared/paginacion/paginacion';
 import { LoaderComponent } from '@app/shared/loader/loader';
@@ -705,8 +706,8 @@ export class GestionarVariantesComponent implements OnInit {
     const detalle = variantesFalladas.length > 0
       ? variantesFalladas
           .map((v) => {
-            const descripcion = this.escapeHtml(this.getVarianteDescripcion(v));
-            const sku = v.sku ? ` (${this.escapeHtml(v.sku)})` : '';
+            const descripcion = escapeHtml(this.getVarianteDescripcion(v));
+            const sku = v.sku ? ` (${escapeHtml(v.sku)})` : '';
             return `${descripcion}${sku}`;
           })
           .join('<br/>')
@@ -1084,19 +1085,6 @@ export class GestionarVariantesComponent implements OnInit {
    */
   getVarianteDescripcion(variante: ProductoVariante): string {
     return this.varianteService.getVarianteDescripcion(variante);
-  }
-
-  /**
-   * Escapa caracteres especiales de HTML antes de interpolar texto dentro de
-   * un Swal.fire({ html }), que no escapa automáticamente (a diferencia de `text`).
-   */
-  private escapeHtml(valor: string): string {
-    return valor
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
   }
 
   /**

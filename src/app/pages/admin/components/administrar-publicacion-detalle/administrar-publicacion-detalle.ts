@@ -14,6 +14,7 @@ import { ToastService } from '@app/services/toast/toast.service';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
 import { InfoTooltipComponent } from '@app/shared/info-tooltip/info-tooltip';
+import { escapeHtml } from '@app/shared/utils/html';
 import Swal from 'sweetalert2';
 
 @Component({
@@ -167,7 +168,7 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
       html: `
         <p style="color:#374151; font-size:15px; line-height:1.6;">
           Se confirmará la compra del paquete
-          <strong style="color:#2E608C;">${p.paqueteBase?.nombre ?? 'este paquete'}</strong>
+          <strong style="color:#2E608C;">${escapeHtml(p.paqueteBase?.nombre ?? 'este paquete')}</strong>
           con el proveedor.
         </p>
         <p style="color:#6b7280; font-size:13px; margin-top:8px;">
@@ -213,7 +214,7 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
 
     Swal.fire({
       title: '¿Completar pedido?',
-      html: `<p>Marcás <strong>${p.paqueteBase?.nombre}</strong> como <strong>Finalizado</strong>.</p>
+      html: `<p>Marcás <strong>${escapeHtml(p.paqueteBase?.nombre ?? 'este paquete')}</strong> como <strong>Finalizado</strong>.</p>
              <div class="mt-4 p-3 bg-info-light border border-brand-primary-light rounded text-sm text-brand-secondary text-left">
                <p class="font-bold flex items-center gap-2"><span class="text-xl">✅</span> ¡Paquete lleno!</p>
                <p class="mt-1">Al completar podrás <strong>descargar los partes de logística y de proveedor</strong>.</p>
@@ -321,7 +322,7 @@ export class AdministrarPublicacionDetalleComponent implements OnInit {
     const html = `
       <p style="color:#374151; font-size:15px; line-height:1.6;">
         Se enviará un recordatorio de cierre a todos los compradores activos de
-        <strong style="color:#2E608C;">${nombrePaquete}</strong>.
+        <strong style="color:#2E608C;">${escapeHtml(nombrePaquete)}</strong>.
       </p>${avisoReenvio}
     `;
     Swal.fire({

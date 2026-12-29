@@ -27,6 +27,7 @@ import { ButtonComponent } from '@app/shared/botones/buttonComponent';
 import { SubidorImagenes } from '@app/subidor-imagenes/subidor-imagenes';
 import { LoaderComponent } from '@app/shared/loader/loader';
 import { LoadingOverlay } from '@app/shared/loading-overlay/loading-overlay';
+import { escapeHtml } from '@app/shared/utils/html';
 import Swal from 'sweetalert2';
 
 @Component({
@@ -297,7 +298,7 @@ export class CrearPaqueteComponent implements OnInit {
       Swal.fire({
         title: '¿Cambiar tipo de paquete?',
         html: `
-          <p class="mb-4 text-sm text-gray-600">Al cambiar a <b>${nuevoTipo}</b>, se removerán <b>${productosIncompatibles.length}</b> producto(s) que no coinciden con el nuevo tipo.</p>
+          <p class="mb-4 text-sm text-gray-600">Al cambiar a <b>${escapeHtml(nuevoTipo)}</b>, se removerán <b>${productosIncompatibles.length}</b> producto(s) que no coinciden con el nuevo tipo.</p>
         `,
         icon: 'warning',
         showCancelButton: true,

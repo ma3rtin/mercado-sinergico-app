@@ -1,6 +1,6 @@
 ---
 name: pr-description
-description: Genera y escribe una descripción de Pull Request (PR) estructurada en español (como PR-DESCRIPTION.md) analizando los commits y diffs de la rama actual del repositorio respecto a su rama de partida (dev o main).
+description: Genera y escribe una descripción de Pull Request (PR) estructurada en español (como PR-DESCRIPTION.md) analizando los commits y diffs de la rama actual del repositorio respecto a su rama de partida (main).
 ---
 
 Cuando se invoque esta skill para generar la descripción de un PR:
@@ -9,9 +9,7 @@ Cuando se invoque esta skill para generar la descripción de un PR:
 
 1. **Identificar la rama actual y la de partida**:
    - Ejecuta `git branch --show-current` para obtener el nombre de la rama actual.
-   - Determina la rama base de partida usando la siguiente lógica:
-     - Si la rama actual es `dev`, la rama base de partida es `origin/main` (o `main` si no está configurado el remoto).
-     - Si la rama actual es cualquier otra (rama de feature, fix, refactor, etc.), la rama base de partida es `origin/dev` (o `dev` si no está configurado el remoto).
+   - La rama base oficial de partida para PRs es `origin/main` (o `main` si no está configurado el remoto).
 
 2. **Analizar los cambios en el repositorio actual**:
    - Obtén el listado de commits locales de la rama actual respecto a la base:

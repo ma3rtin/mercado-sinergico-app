@@ -17,6 +17,7 @@ import {
   esErrorPerfilIncompleto,
   mostrarAvisoPerfilIncompleto,
 } from '@app/shared/utils/perfil-incompleto-alert';
+import { escapeHtml } from '@app/shared/utils/html';
 
 
 // Models
@@ -354,7 +355,7 @@ export class MisPedidosComponent implements OnInit {
         title: '¿Eliminar pedido completo?',
         html: `
         <p class="mb-2">
-          <strong>${producto.nombre}</strong> es el único producto del pedido.
+          <strong>${escapeHtml(producto.nombre)}</strong> es el único producto del pedido.
         </p>
         <p>
           Si continuás, se eliminará el pedido completo
@@ -547,10 +548,11 @@ export class MisPedidosComponent implements OnInit {
     const esEnergico = this.esEnergico(pedido);
 
     const titulo = esEnergico ? '¿Cancelar reserva?' : '¿Solicitar reembolso?';
+    const nombrePaquete = escapeHtml(pedido.paquetePublicado?.paqueteBase?.nombre ?? 'este paquete');
     const htmlMensaje = esEnergico
-      ? `<p>¿Seguro que querés cancelar tu reserva en <strong>${pedido.paquetePublicado?.paqueteBase?.nombre ?? 'este paquete'}</strong>?</p>
+      ? `<p>¿Seguro que querés cancelar tu reserva en <strong>${nombrePaquete}</strong>?</p>
          <p class="text-sm text-gray-500 mt-2">Los productos reservados serán liberados para otros compradores. No se te cobrará ningún cargo.</p>`
-      : `<p>¿Seguro que querés pedir el reembolso de tu pedido en <strong>${pedido.paquetePublicado?.paqueteBase?.nombre ?? 'este paquete'}</strong>?</p>
+      : `<p>¿Seguro que querés pedir el reembolso de tu pedido en <strong>${nombrePaquete}</strong>?</p>
          <p class="text-sm text-gray-500 mt-2">Si se aprueba, se devolverá el dinero a tu cuenta de Mercado Pago.</p>`;
     const btnTexto = esEnergico ? 'Sí, cancelar reserva' : 'Sí, pedir reembolso';
     const toastSuccessMsg = esEnergico
